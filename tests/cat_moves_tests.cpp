@@ -1,4 +1,5 @@
 #include "../src/cat_moves.hpp"
+#include "../src/localization.hpp"
 #include <cassert>
 #include <iostream>
 #include <stdexcept>
@@ -34,7 +35,8 @@ int main() {
     assert(!QueueCatMove(s, 42, "box") && moves == 0);
     ProcessCatMove(s);
     MoveResult result;
-    assert(TakeCatMoveResult(result) && result.success && result.message == "已移至 箱子" && moves == 1);
+    const auto expected_message=std::string(Tx("已移至 "))+s.locations[1].label;
+    assert(TakeCatMoveResult(result) && result.success && result.message==expected_message && moves==1);
     ProcessCatMove(s); assert(moves == 1 && !HasPendingCatMove());
     for (int change = 0; change < 5; ++change) {
         auto changed = s;

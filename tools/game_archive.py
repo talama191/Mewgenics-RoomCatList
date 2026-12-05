@@ -1,6 +1,12 @@
 """Read selected files from the installed game's archive, without extracting it."""
 from pathlib import Path
+import os
 import struct
+
+
+def game_directory():
+    configured = os.environ.get('ROOMCAT_GAME_DIR')
+    return Path(configured) if configured else Path(__file__).resolve().parents[3]
 
 
 class GameArchive:

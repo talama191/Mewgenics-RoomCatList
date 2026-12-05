@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from build_trait_catalog import parse_gon, clean_text, load_catalog, is_quality_mutation, GameArchive, ROOT
+from build_trait_catalog import parse_gon, clean_text, load_catalog, is_quality_mutation, GameArchive, game_directory
 
 
 class TraitCatalogTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class TraitCatalogTests(unittest.TestCase):
         self.assertEqual(clean_text('[s:.7][img:comfort]+1[/s]'), '舒适度+1')
 
     def test_installed_definitions(self):
-        mutations, diseases, titles, unknown = load_catalog(GameArchive(ROOT.parents[1] / 'resources.gpak'))
+        mutations, diseases, titles, unknown = load_catalog(GameArchive(game_directory() / 'resources.gpak'))
         self.assertFalse(unknown)
         definitions = {(category, ident): (bad, effect) for category, ident, bad, effect, delta, quality in mutations}
         deltas = {(category, ident): delta for category, ident, bad, effect, delta, quality in mutations}
@@ -56,7 +56,7 @@ class TraitCatalogTests(unittest.TestCase):
         self.assertIn('250%', definitions['Distemper', 10][1])
 
     def test_positive_disorders_have_separate_quality_ranking(self):
-        _, disorders, _, _ = load_catalog(GameArchive(ROOT.parents[1] / 'resources.gpak'))
+        _, disorders, _, _ = load_catalog(GameArchive(game_directory() / 'resources.gpak'))
         positives = {d[0]: d for d in disorders if d[5]}
         self.assertEqual(set(positives), {'Chungus', 'Dwarfism'})
         self.assertEqual(positives['Chungus'], ('Chungus', '大块头', '体质 +4', 0, (0, 0, 4, 0, 0, 0, 0), True, True))
@@ -70,7 +70,7 @@ class TraitCatalogTests(unittest.TestCase):
             self.assertEqual(definitions[ident][5:], (False, False))
 
     def test_english_catalog_tracks_the_same_native_ids_and_effects(self):
-        archive = GameArchive(ROOT.parents[1] / 'resources.gpak')
+        archive = GameArchive(game_directory() / 'resources.gpak')
         zh_mutations, zh_disorders, zh_titles, _ = load_catalog(archive)
         en_mutations, en_disorders, en_titles, _ = load_catalog(archive, 'en')
         self.assertEqual([(m[0],m[1],m[2],m[4:]) for m in zh_mutations],

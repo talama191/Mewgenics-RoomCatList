@@ -7,14 +7,14 @@ from PIL import ImageFont
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 from build_ui_theme import NativeUi,read_swf
-from game_archive import GameArchive
+from game_archive import GameArchive, game_directory
 from swf_font import font_glyphs
 
 
 class NativeThemeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.archive=GameArchive(ROOT.parents[1]/'resources.gpak')
+        cls.archive=GameArchive(game_directory()/'resources.gpak')
         cls.ui=NativeUi(cls.archive)
 
     def test_artwork_is_from_original_confirmation_states(self):

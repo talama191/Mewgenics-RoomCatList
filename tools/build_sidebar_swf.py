@@ -12,6 +12,7 @@ import math
 import struct
 import zlib
 from abc_patch import append_button_class
+from game_archive import game_directory
 
 
 class Bits:
@@ -211,7 +212,7 @@ def symbol_entries(body):
 
 
 def read_base_swf():
-    archive = Path(__file__).resolve().parents[3] / "resources.gpak"
+    archive = game_directory() / "resources.gpak"
     with archive.open("rb") as stream:
         count = struct.unpack("<I", stream.read(4))[0]
         total, selected = 0, None

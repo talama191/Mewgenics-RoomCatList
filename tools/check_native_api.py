@@ -3,6 +3,7 @@ from pathlib import Path
 import importlib.util
 import re
 import sys
+from game_archive import game_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 UPSTREAM = ROOT / "vendor" / "mew-ui-api"
@@ -13,7 +14,7 @@ SPEC.loader.exec_module(resolver)
 
 
 def main():
-    image = resolver.PeImage(ROOT.parents[1] / "Mewgenics.exe")
+    image = resolver.PeImage(game_directory() / "Mewgenics.exe")
     header = (UPSTREAM / "src" / "native" / "mew_ui_api.h").read_text(encoding="utf-8")
     config = resolver.load_signatures(UPSTREAM / "re_tools" / "mew_ui_api_signatures.json")
     resolver.validate_signature_coverage(UPSTREAM / "src" / "native" / "mew_ui_api.h", config)

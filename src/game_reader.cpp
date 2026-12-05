@@ -210,8 +210,10 @@ std::uintptr_t FindCachedCatData(std::uintptr_t image, std::uint64_t id) {
 
 void ConfigureRoomEffectsReader(NativeRoomEffectsReader reader) { g_room_effects_reader=reader; }
 
-bool ReadComfortEffect(std::uintptr_t vector, double& comfort) {
+static bool ReadHouseEffects(std::uintptr_t vector, double& comfort, double* stimulation, CatLocation* room) {
     comfort=0;
+    if (stimulation) *stimulation=0;
+    if (room) room->mutation=room->appeal=room->fight_reward=0;
     std::array<std::uintptr_t,3> range{};
     if(!Read(vector,range) || range[1]<range[0] || range[2]<range[1] ||
         (range[1]-range[0])%40 || range[2]-range[0]>40*4096) return false;
@@ -219,8 +221,16 @@ bool ReadComfortEffect(std::uintptr_t vector, double& comfort) {
         std::string name; double value=0;
         if(!ReadNarrowString(at,name) || !Read(at+32,value) || !std::isfinite(value) || std::abs(value)>100000) return false;
         if(name=="Comfort") comfort+=value;
+        if(stimulation && name=="Stimulation") *stimulation+=value;
+        if(room && name=="Evolution") room->mutation+=value;
+        if(room && name=="Appeal") room->appeal+=value;
+        if(room && name=="FightBonusRewards") room->fight_reward+=value;
     }
     return std::isfinite(comfort) && std::abs(comfort)<=100000;
+}
+
+bool ReadComfortEffect(std::uintptr_t vector, double& comfort, double* stimulation) {
+    return ReadHouseEffects(vector,comfort,stimulation,nullptr);
 }
 
 bool ReadPopulationComfort(RoomSnapshot& s) {
@@ -232,7 +242,7 @@ bool ReadPopulationComfort(RoomSnapshot& s) {
         // The native getter refreshes dirty effects and returns a borrowed vector.
         const auto effects=g_room_effects_reader(room.component);
         double total=0; std::uint32_t count=0;
-        if(effects!=room.component+0x140 || !ReadComfortEffect(effects,total) ||
+        if(effects!=room.component+0x140 || !ReadHouseEffects(effects,total,&room.stimulation,&room) ||
             !Read(room.component+0x6C,count) || count>kMaxCats) return false;
         std::vector<std::uintptr_t> members(count), expected;
         if(count && !ReadBytes(Pointer(room.component+0x70),members.data(),count*sizeof(std::uintptr_t))) return false;

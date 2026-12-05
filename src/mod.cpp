@@ -25,6 +25,7 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#include <utility>
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
@@ -246,6 +247,11 @@ bool UpdateFont() {
     g_font_glyphs.AddText(g_snapshot.room_id.c_str());
     g_font_glyphs.AddText(g_snapshot.error.c_str());
     g_font_glyphs.AddText(g_move_feedback.c_str());
+    g_font_glyphs.AddText(g_roster_feedback.c_str());
+    if (g_roster_open) {
+        for (const auto& cat : g_roster_source.cats) g_font_glyphs.AddText(cat.name.c_str());
+        for (const auto& room : g_roster_source.locations) g_font_glyphs.AddText(room.label.c_str());
+    }
     g_font_glyphs.AddText(g_view.child_name.c_str());
     if(g_screening_plan) {
         for(const auto& d:g_screening_plan->decisions) { g_font_glyphs.AddText(d.cat.name.c_str()); g_font_glyphs.AddText(d.reason.c_str()); }
@@ -380,6 +386,58 @@ void PollRoom(bool force) {
 #include "list_ui.inl"
 
 namespace {
+void HandleRosterRequests() {
+    using namespace roomcats;
+    if (!g_open || !g_roster_open || (!g_roster_requested && !g_roster_apply_requested)) return;
+    const auto request = g_roster_requested;
+    g_roster_requested.reset();
+    const bool apply = std::exchange(g_roster_apply_requested, false);
+    if (NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction()) return;
+
+    const auto image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+    auto source = ReadFocusedRoom(image, true, true);
+    ReadPopulationComfort(source);
+    if (request) {
+        std::unordered_set<std::uint64_t> box_eligible;
+        if (*request == RosterGoal::Adventure) if (const auto* box = AdventureBox(source)) {
+            for (const auto& cat : source.cats) {
+                if (!cat.details.valid || cat.details.age < 2 || ProtectedCat(cat)) continue;
+                std::string reason;
+                if (CanMoveCatTo(source, cat, *box, reason)) box_eligible.insert(cat.id);
+            }
+        }
+        g_roster_plan = PlanRoster(source, *request, box_eligible,g_roster_options);
+        g_roster_team=0;
+        g_roster_source = std::move(source);
+        g_roster_feedback.clear();
+        g_roster_submitted = false;
+        Log(std::string("Roster preview: ") + (*request == RosterGoal::Rooms ? "rooms" : "adventure") +
+            "; cats=" + std::to_string(g_roster_source.cats.size()) +
+            "; pairs=" + std::to_string(g_roster_plan->pairs.size()) +
+            "; moves=" + std::to_string(g_roster_plan->moves.size()));
+    } else if (apply && g_roster_plan && !g_roster_submitted) {
+        const auto& expected = g_roster_source;
+        const auto same_rooms = source.locations.size() == expected.locations.size() &&
+            std::equal(source.locations.begin(), source.locations.end(), expected.locations.begin(),
+                [](const CatLocation& a, const CatLocation& b) {
+                    return a.key==b.key && a.generation==b.generation && a.stimulation==b.stimulation &&
+                        a.comfort_base==b.comfort_base && a.mutation==b.mutation && a.appeal==b.appeal &&
+                        a.fight_reward==b.fight_reward;
+                });
+        if (!source.valid || source.suspended || !same_rooms ||
+            source.population_comfort_valid!=expected.population_comfort_valid ||
+            ScreeningFingerprint(source, ScreeningKind::Adult) != ScreeningFingerprint(expected, ScreeningKind::Adult))
+            g_roster_feedback = Tx("家园或家具已变化，请重新规划。");
+        else {
+            const auto* team=SelectedRosterTeam();
+            const auto& moves=team?team->moves:g_roster_plan->moves;
+            const auto& marks=team?team->marks:g_roster_plan->marks;
+            g_roster_submitted=QueueCatAssignments(source,moves,marks,g_roster_feedback);
+        }
+    }
+    g_font_scan_pending = true;
+}
+
 void HandleScreeningRequests() {
     const auto image=reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     if(g_prepare_screening) {
@@ -457,6 +515,7 @@ void DrawListBeforeCursor() {
             }
             if (g_open) PollRoom(false);
             HandleScreeningRequests();
+            HandleRosterRequests();
             if (!g_open && !g_was_open) {
                 // Keep native batch/action ticks in UiTick, but avoid an
                 // ImGui/OpenGL frame when there is no visible list. The first

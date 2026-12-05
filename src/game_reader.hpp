@@ -14,6 +14,8 @@ struct CatLocation {
     std::uint64_t generation = 0;
     LocationKind kind = LocationKind::Room;
     double comfort_base = 0; // Furniture/world effects, excluding residents and crowding.
+    double stimulation = 0;
+    double mutation = 0, appeal = 0, fight_reward = 0;
 };
 struct CatFamily {
     bool valid = false;
@@ -67,7 +69,7 @@ using NativeCatLoader = std::uintptr_t (*)(std::uintptr_t manager, std::uint64_t
 void ConfigureParentCatLoader(NativeCatLoader loader);
 using NativeRoomEffectsReader = std::uintptr_t (*)(std::uintptr_t room);
 void ConfigureRoomEffectsReader(NativeRoomEffectsReader reader);
-bool ReadComfortEffect(std::uintptr_t effect_vector, double& comfort);
+bool ReadComfortEffect(std::uintptr_t effect_vector, double& comfort, double* stimulation = nullptr);
 bool ReadPopulationComfort(RoomSnapshot& snapshot);
 bool ReadParentIds(std::uintptr_t pedigree, std::uint64_t cat, std::array<std::uint64_t, 2>& parents);
 CatFamily ReadCatFamily(std::uintptr_t manager, std::uint64_t cat, int game_day);

@@ -107,13 +107,15 @@ std::vector<NpcChoice> QueryNpcs(const RoomSnapshot& s, const Cat& cat) {
     return choices;
 }
 
-bool MarkNativeCat(const RoomSnapshot& s,const CatAction& a) noexcept {
+bool MarkNativeCat(const RoomSnapshot& s,const CatAction& a,bool adult=false) noexcept {
     __try {
-        if(!g_assign_marker || (a.marker!="triangle" && a.marker!="square" && a.marker!="circle" && a.marker!="sword")) return false;
+        if(!g_assign_marker || (adult ? !RosterMarkerAllowed(a.marker) :
+            (a.marker!="triangle" && a.marker!="square" && a.marker!="circle" && a.marker!="sword"))) return false;
         const auto data=FindCachedCatData(g_action_image,a.cat);
         const auto director=Ptr(g_action_image+0x13DAC30);
-        if(!data || Value<std::uint64_t>(data+0xC48)!=a.cat ||
-            Value<int>(director+0x580)-Value<std::int64_t>(data+0xC38)!=1) return false;
+        if(!data || Value<std::uint64_t>(data+0xC48)!=a.cat || !director) return false;
+        const auto age=Value<int>(director+0x580)-Value<std::int64_t>(data+0xC38);
+        if(adult ? age<2 : age!=1) return false;
         // The same native string assignment used by the marker menu. Using
         // the game's allocator also handles an existing non-inline symbol.
         g_assign_marker(reinterpret_cast<void*>(data+0x38),a.marker.data(),a.marker.size());
@@ -125,6 +127,21 @@ bool MarkNativeCat(const RoomSnapshot& s,const CatAction& a) noexcept {
         }
         return true;
     } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+bool MarkRosterCat(const RoomSnapshot& s,const Cat& cat,const std::string& marker,std::string& reason) {
+    CatAction action;
+    action.component=cat.component;
+    action.cat=cat.id;
+    action.cat_generation=cat.generation;
+    action.marker=marker;
+    const auto data=FindCachedCatData(g_action_image,cat.id);
+    std::string actual;
+    if (LiveCat(s,action) && Value<std::uintptr_t>(cat.component+0xE8)==cat.location &&
+        data && ReadNarrowString(data+0x38,actual) && actual.empty() && MarkNativeCat(s,action,true) &&
+        ReadNarrowString(data+0x38,actual) && actual==marker) return true;
+    reason=Tx("The cat or its icon changed. Refresh the cat plan.");
+    return false;
 }
 
 bool OpenNativeCat(const RoomSnapshot& s, const CatAction& a) noexcept {
@@ -291,6 +308,7 @@ void StartNativeCatActions(std::uintptr_t image) {
     g_close_panel = reinterpret_cast<ClosePanelFn>(image + 0x2048D0);
     for (int i = 0; i < 7; ++i) g_npc_clicks[i] = reinterpret_cast<NpcClickFn>(image + kNpcClicks[i]);
     ConfigureCatActions(QueryNpcs, StepNativeAction);
+    ConfigureRosterMarkers(MarkRosterCat);
 }
 void TickNativeCatActions(std::uintptr_t scene) {
     if (!HasPendingCatAction()) return;
@@ -300,6 +318,7 @@ void TickNativeCatActions(std::uintptr_t scene) {
     ProcessCatAction(snapshot, GetTickCount64());
 }
 void StopNativeCatActions() {
+    ConfigureRosterMarkers(nullptr);
     ConfigureCatActions(nullptr, nullptr);
     g_action_image = 0; g_accept_npc = nullptr; g_open_cat = nullptr; g_place_in_pipe = nullptr;
     g_refresh_cat = nullptr; g_assign_marker = nullptr;

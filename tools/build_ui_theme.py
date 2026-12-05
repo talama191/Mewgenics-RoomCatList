@@ -9,7 +9,7 @@ import math
 import struct
 import zlib
 from PIL import Image, ImageDraw, ImageFont
-from game_archive import GameArchive
+from game_archive import GameArchive, game_directory
 from build_sidebar_swf import read_tags, tag_start, symbol_entries
 from build_marker_icons import Reader, matrix, point, compose
 from swf_font import make_ttf
@@ -204,7 +204,7 @@ def render(ui,ident,label,width=280,height=88):
 
 
 def build():
-    archive=GameArchive(ROOT.parents[1]/'resources.gpak');ui=NativeUi(archive)
+    archive=GameArchive(game_directory()/'resources.gpak');ui=NativeUi(archive)
     prompt=ui.symbols['ConfirmationBox']
     button=next(child for child,_,_,name in ui.frame(prompt,index=0) if name=='yes')
     paper=next(fill[1] for fill,*_ in ui.collect(prompt) if fill[0]=='bitmap' and fill[1]!=65535)

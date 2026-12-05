@@ -11,7 +11,7 @@ import csv
 import io
 import json
 from PIL import Image, ImageDraw
-from game_archive import GameArchive
+from game_archive import GameArchive, game_directory
 from build_sidebar_swf import read_tags, tag_start, symbol_entries
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -194,7 +194,7 @@ def raster(groups):
 
 
 def build():
-    archive = GameArchive(ROOT.parents[1] / 'resources.gpak')
+    archive = GameArchive(game_directory() / 'resources.gpak')
     offset, size = archive.entries['swfs/ui.swf']
     with archive.path.open('rb') as stream:
         stream.seek(archive.base + offset)

@@ -29,7 +29,7 @@ if errorlevel 1 exit /b 1
 pushd "%ROOMCAT_ROOT%build"
 cl /nologo /MT /utf-8 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /I"%ROOMCAT_ROOT%vendor\mew-ui-api\src\native" /c "%ROOMCAT_ROOT%vendor\mew-ui-api\src\native\mew_ui_api.c" /Fo:mew_ui_api.obj
 if errorlevel 1 goto :failed
-cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /DIMGUI_IMPL_WIN32_DISABLE_GAMEPAD /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" /I"%ROOMCAT_ROOT%vendor\mew-ui-api\src\native" /LD "%ROOMCAT_ROOT%src\mod.cpp" "%ROOMCAT_ROOT%src\ui_skin_data.cpp" "%ROOMCAT_ROOT%src\game_reader.cpp" "%ROOMCAT_ROOT%src\room_labels.cpp" "%ROOMCAT_ROOT%src\cat_details.cpp" "%ROOMCAT_ROOT%src\native_sidebar.cpp" "%ROOMCAT_ROOT%src\cat_moves.cpp" "%ROOMCAT_ROOT%src\native_moves.cpp" "%ROOMCAT_ROOT%src\cat_actions.cpp" "%ROOMCAT_ROOT%src\native_actions.cpp" "%ROOMCAT_ROOT%src\gamepad_input.cpp" "%ROOMCAT_ROOT%src\newborn_plan.cpp" "%ROOMCAT_ROOT%src\adult_plan.cpp" "%ROOMCAT_ROOT%src\newborn_batch.cpp" mew_ui_api.obj "%ROOMCAT_ROOT%vendor\imgui\imgui.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_draw.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_tables.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_widgets.cpp" "%ROOMCAT_ROOT%vendor\imgui\backends\imgui_impl_win32.cpp" "%ROOMCAT_ROOT%vendor\imgui\backends\imgui_impl_opengl3.cpp" /Fe:RoomCatList.dll /link opengl32.lib gdi32.lib user32.lib imm32.lib dwmapi.lib
+cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /DIMGUI_IMPL_WIN32_DISABLE_GAMEPAD /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" /I"%ROOMCAT_ROOT%vendor\mew-ui-api\src\native" /LD "%ROOMCAT_ROOT%src\mod.cpp" "%ROOMCAT_ROOT%src\ui_skin_data.cpp" "%ROOMCAT_ROOT%src\game_reader.cpp" "%ROOMCAT_ROOT%src\room_labels.cpp" "%ROOMCAT_ROOT%src\cat_details.cpp" "%ROOMCAT_ROOT%src\native_sidebar.cpp" "%ROOMCAT_ROOT%src\cat_moves.cpp" "%ROOMCAT_ROOT%src\native_moves.cpp" "%ROOMCAT_ROOT%src\cat_actions.cpp" "%ROOMCAT_ROOT%src\native_actions.cpp" "%ROOMCAT_ROOT%src\gamepad_input.cpp" "%ROOMCAT_ROOT%src\newborn_plan.cpp" "%ROOMCAT_ROOT%src\adult_plan.cpp" "%ROOMCAT_ROOT%src\roster_plan.cpp" "%ROOMCAT_ROOT%src\newborn_batch.cpp" mew_ui_api.obj "%ROOMCAT_ROOT%vendor\imgui\imgui.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_draw.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_tables.cpp" "%ROOMCAT_ROOT%vendor\imgui\imgui_widgets.cpp" "%ROOMCAT_ROOT%vendor\imgui\backends\imgui_impl_win32.cpp" "%ROOMCAT_ROOT%vendor\imgui\backends\imgui_impl_opengl3.cpp" /Fe:RoomCatList.dll /link opengl32.lib gdi32.lib user32.lib imm32.lib dwmapi.lib
 if errorlevel 1 goto :failed
 cl /nologo /O2 /MT /utf-8 /W3 /D_CRT_SECURE_NO_WARNINGS /LD "%ROOMCAT_ROOT%vendor\mewjector\version.c" /Fe:version.dll /link /DEF:"%ROOMCAT_ROOT%vendor\mewjector\version.def" user32.lib psapi.lib
 if errorlevel 1 goto :failed
@@ -48,6 +48,10 @@ if not "%errorlevel%"=="0" goto :failed
 cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\cat_moves_tests.cpp" cat_moves.obj /Fe:cat_moves_tests.exe
 if errorlevel 1 goto :failed
 cat_moves_tests.exe
+if not "%errorlevel%"=="0" goto :failed
+cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\roster_plan_tests.cpp" roster_plan.obj cat_moves.obj adult_plan.obj newborn_plan.obj game_reader.obj cat_details.obj room_labels.obj /Fe:roster_plan_tests.exe
+if errorlevel 1 goto :failed
+roster_plan_tests.exe
 if not "%errorlevel%"=="0" goto :failed
 cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /I"%ROOMCAT_ROOT%vendor\mew-ui-api\src\native" "%ROOMCAT_ROOT%tests\native_move_tests.cpp" cat_moves.obj game_reader.obj room_labels.obj cat_details.obj mew_ui_api.obj /Fe:native_move_tests.exe /link user32.lib
 if errorlevel 1 goto :failed
@@ -69,11 +73,11 @@ cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\mouse_router
 if errorlevel 1 goto :failed
 mouse_router_tests.exe
 if not "%errorlevel%"=="0" goto :failed
-cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" "%ROOMCAT_ROOT%tests\panel_input_tests.cpp" "%ROOMCAT_ROOT%tests\parent_panel_tests.cpp" "%ROOMCAT_ROOT%tests\newborn_plan_tests.cpp" "%ROOMCAT_ROOT%tests\adult_plan_tests.cpp" "%ROOMCAT_ROOT%tests\newborn_batch_tests.cpp" "%ROOMCAT_ROOT%tests\screening_panel_tests.cpp" "%ROOMCAT_ROOT%tests\screening_choices_tests.cpp" "%ROOMCAT_ROOT%tests\screening_rules_tests.cpp" "%ROOMCAT_ROOT%tests\screening_settings_panel_tests.cpp" "%ROOMCAT_ROOT%tests\language_panel_tests.cpp" "%ROOMCAT_ROOT%tests\display_panel_tests.cpp" "%ROOMCAT_ROOT%tests\ui_theme_preview.cpp" "%ROOMCAT_ROOT%tests\ui_test_host.cpp" room_labels.obj cat_details.obj cat_moves.obj cat_actions.obj newborn_plan.obj adult_plan.obj newborn_batch.obj ui_skin_data.obj imgui.obj imgui_draw.obj imgui_tables.obj imgui_widgets.obj /Fe:panel_input_tests.exe /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" "%ROOMCAT_ROOT%tests\panel_input_tests.cpp" "%ROOMCAT_ROOT%tests\parent_panel_tests.cpp" "%ROOMCAT_ROOT%tests\newborn_plan_tests.cpp" "%ROOMCAT_ROOT%tests\adult_plan_tests.cpp" "%ROOMCAT_ROOT%tests\newborn_batch_tests.cpp" "%ROOMCAT_ROOT%tests\screening_panel_tests.cpp" "%ROOMCAT_ROOT%tests\screening_choices_tests.cpp" "%ROOMCAT_ROOT%tests\screening_rules_tests.cpp" "%ROOMCAT_ROOT%tests\screening_settings_panel_tests.cpp" "%ROOMCAT_ROOT%tests\language_panel_tests.cpp" "%ROOMCAT_ROOT%tests\display_panel_tests.cpp" "%ROOMCAT_ROOT%tests\ui_theme_preview.cpp" "%ROOMCAT_ROOT%tests\ui_test_host.cpp" room_labels.obj cat_details.obj cat_moves.obj cat_actions.obj newborn_plan.obj adult_plan.obj roster_plan.obj newborn_batch.obj ui_skin_data.obj imgui.obj imgui_draw.obj imgui_tables.obj imgui_widgets.obj /Fe:panel_input_tests.exe /link /OPT:REF
 if errorlevel 1 goto :failed
 panel_input_tests.exe
 if not "%errorlevel%"=="0" goto :failed
-cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" "%ROOMCAT_ROOT%tests\gamepad_panel_tests.cpp" "%ROOMCAT_ROOT%tests\ui_test_host.cpp" room_labels.obj cat_details.obj cat_moves.obj cat_actions.obj newborn_plan.obj adult_plan.obj newborn_batch.obj ui_skin_data.obj imgui.obj imgui_draw.obj imgui_tables.obj imgui_widgets.obj /Fe:gamepad_panel_tests.exe /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 /DIMGUI_USE_WCHAR32 /I"%ROOMCAT_ROOT%vendor\imgui" "%ROOMCAT_ROOT%tests\gamepad_panel_tests.cpp" "%ROOMCAT_ROOT%tests\ui_test_host.cpp" room_labels.obj cat_details.obj cat_moves.obj cat_actions.obj newborn_plan.obj adult_plan.obj roster_plan.obj newborn_batch.obj ui_skin_data.obj imgui.obj imgui_draw.obj imgui_tables.obj imgui_widgets.obj /Fe:gamepad_panel_tests.exe /link /OPT:REF
 if errorlevel 1 goto :failed
 gamepad_panel_tests.exe
 if not "%errorlevel%"=="0" goto :failed

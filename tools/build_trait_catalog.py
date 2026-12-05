@@ -5,7 +5,7 @@ import io
 import json
 import re
 from collections import Counter
-from game_archive import GameArchive
+from game_archive import GameArchive, game_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 STATS = dict(str='力量', dex='敏捷', con='体质', int='智力', spd='速度', cha='魅力', lck='幸运')
@@ -174,7 +174,7 @@ def load_catalog(archive, language='zh-cn'):
 
 
 def generate():
-    archive = GameArchive(ROOT.parents[1] / 'resources.gpak')
+    archive = GameArchive(game_directory() / 'resources.gpak')
     mutations, disorders, titles, unknown = load_catalog(archive)
     english_mutations, english_disorders, english_titles, english_unknown = load_catalog(archive, 'en')
     if unknown or english_unknown:

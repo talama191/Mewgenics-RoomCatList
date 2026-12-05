@@ -10,6 +10,21 @@
 - 新生猫筛选和大猫数量控制：可调整规则，先复查方案，确认后才执行。
 - 支持鼠标与手柄，可调整字号，记住窗口位置、语言和显示设置。
 
+## Plan Cats
+
+Open **Cat List → Plan Cats** at home. **Arrange Rooms** reads the furniture
+effects and previews breeding pairs, arena and mutation candidates, and the
+cats in each room. **Add icons to unmarked cats** adds the role's game icon when
+you apply the plan. Existing icons are kept. House-marked cats and kittens stay
+where you put them.
+
+**Prepare Adventure** lets you pick four classes or use **Auto**. It recommends
+cats for each slot, shows their relevant stats, and offers alternatives when
+enough adults are available. The selected option stages cats in the box and
+reserves breeders. An adventure plan keeps cats already in the box. Assign the
+suggested collars on the game's collar screen. If the roster is short, the
+planner suggests waiting for kittens, breeding, or recruiting strays.
+
 ## 安装
 
 1. 安装 [Mewjector](https://github.com/githubuser508/mewjector)（API v3），并退出游戏。

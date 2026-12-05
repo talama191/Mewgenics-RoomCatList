@@ -12,6 +12,7 @@
 #include "newborn_batch.hpp"
 #include "adult_plan.hpp"
 #include "screening_choices.hpp"
+#include "roster_plan.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -37,6 +38,28 @@ bool g_move_popup_drawn = false, g_close_move_popup = false;
 std::string g_move_feedback;
 roomcats::GamepadFrame g_pad_frame;
 roomcats::RoomSnapshot g_snapshot;
+bool g_roster_open = false, g_roster_apply_requested = false, g_roster_submitted = false;
+std::optional<roomcats::RosterGoal> g_roster_requested;
+std::optional<roomcats::RosterPlan> g_roster_plan;
+roomcats::RosterOptions g_roster_options{{},true};
+roomcats::RosterGoal g_roster_goal=roomcats::RosterGoal::Rooms;
+std::size_t g_roster_team=0;
+roomcats::RoomSnapshot g_roster_source;
+std::string g_roster_feedback;
+void CloseRoster() {
+    g_roster_open = g_roster_apply_requested = g_roster_submitted = false;
+    g_roster_requested.reset();
+    g_roster_plan.reset();
+    g_roster_goal=roomcats::RosterGoal::Rooms;
+    g_roster_team=0;
+    g_roster_source = {};
+    g_roster_feedback.clear();
+}
+
+const roomcats::RosterPlan::Team* SelectedRosterTeam() {
+    return g_roster_plan && g_roster_team && g_roster_team<=g_roster_plan->alternatives.size() ?
+        &g_roster_plan->alternatives[g_roster_team-1] : nullptr;
+}
 struct ListView {
     std::array<std::uint64_t,2> ids{};
     std::array<std::string,2> names{};

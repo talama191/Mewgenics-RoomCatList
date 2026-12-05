@@ -60,6 +60,7 @@ void ClearMovePopup() {
 }
 
 bool RequestListBack() {
+    if (g_roster_open) { CloseRoster(); return true; }
     if (g_view_history.empty()) return false;
     g_pending_view_back = true;
     return true;
@@ -72,6 +73,7 @@ void ResetListViews() {
     g_pending_view_back = g_view_refresh_requested = g_restore_view_scroll = false;
     g_sort_dirty = true;
     g_screening_plan.reset(); g_prepare_screening = g_confirm_screening = g_screening_submitted = false;
+    CloseRoster();
 }
 
 void ApplyQueuedListView() {
@@ -357,6 +359,7 @@ void DrawTraitHover() {
 #include "language_ui.inl"
 #include "screening_settings_ui.inl"
 #include "screening_ui.inl"
+#include "roster_ui.inl"
 
 void DrawColumnHeaders() {
     using namespace roomcats;
@@ -444,6 +447,9 @@ void DrawUi() {
         // ImGui's resize border extends four pixels outside the window.
         g_panel_rect = {static_cast<int>(position.x) - 4, static_cast<int>(position.y) - 4,
             static_cast<int>(position.x + size.x) + 4, static_cast<int>(position.y + size.y) + 4};
+        if (g_roster_open) {
+            DrawRosterPlanner();
+        } else {
         if (g_view.IsParents() || g_view.screening) {
             if (roomcats::ui::Button(g_view.screening ? roomcats::Tx("返回名单##ReviewBack") : roomcats::Tx("返回上一级##ParentBack"))) RequestListBack();
             ImGui::SameLine();
@@ -456,6 +462,13 @@ void DrawUi() {
             ImGui::SameLine();
             ImGui::TextDisabled(roomcats::Tx("  %zu 只猫咪"), g_snapshot.cats.size());
             DrawScreeningToolbar();
+            if (!g_view.IsParents() && !g_view.screening && !roomcats::NewbornBatchActive()) {
+                if (roomcats::ui::Button(roomcats::Tx("猫舍规划"))) {
+                    g_roster_open = true;
+                    g_roster_requested = roomcats::RosterGoal::Rooms;
+                    ClearMovePopup(); ClearTraitHover();
+                }
+            }
             ImGui::Separator();
             std::string table_id=g_view.screening ? "RoomCatsScreeningRowsV1" : "RoomCatsDetailsRowsV6";
             if(g_font_percent!=100) table_id+="Font"+std::to_string(g_font_percent);
@@ -550,6 +563,7 @@ void DrawUi() {
         if (!g_move_feedback.empty()) ImGui::TextUnformatted(g_move_feedback.c_str());
         DrawListFooter();
         if (g_pad_frame.connected) ImGui::TextDisabled(roomcats::Tx("手柄：左摇杆移动光标 · A 点击 · B 返回 · 右摇杆滚动"));
+        }
     }
     DrawScreeningSettings();
     ImGui::End();
