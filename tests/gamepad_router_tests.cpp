@@ -46,6 +46,11 @@ int main() {
     CHECK(pad.ButtonForGame(1,true,mouse) && !pad.TakeBack());
     CHECK(pad.AxisForGame(2,25000,mouse)==25000 && pad.AxisForList(2,25000,mouse)==0);
     pad.ButtonForGame(1,false,mouse);
+    CHECK(!pad.ButtonForGame(9,true,mouse) && pad.TakeTab()==-1);
+    CHECK(!pad.ButtonForGame(9,true,mouse) && pad.TakeTab()==0);
+    pad.ButtonForGame(9,false,mouse);
+    CHECK(!pad.ButtonForGame(10,true,mouse) && pad.TakeTab()==1);
+    pad.ButtonForGame(10,false,mouse);
     mouse.SetPopupOpen(true); // Dropdown dismissals belong to UI even outside.
     CHECK(!pad.ButtonForGame(0,true,mouse));
     pad.ButtonForGame(0,false,mouse); clicks=pad.TakeClicks();

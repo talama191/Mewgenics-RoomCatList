@@ -47,6 +47,7 @@ std::string g_last_newborn_message;
 std::array<bool, 256> g_list_keys{}, g_game_keys{};
 
 std::atomic<bool> g_native_toggle_requested{false};
+std::atomic<bool> g_furniture_shortcut_requested{false};
 ULONGLONG g_last_poll = 0;
 roomcats::FontGlyphCache g_font_glyphs;
 
@@ -248,6 +249,8 @@ bool UpdateFont() {
     g_font_glyphs.AddText(g_snapshot.error.c_str());
     g_font_glyphs.AddText(g_move_feedback.c_str());
     g_font_glyphs.AddText(g_roster_feedback.c_str());
+    if(g_house_tab==HouseTab::Furniture)
+        for(const auto& piece:g_furniture.pieces)g_font_glyphs.AddText(piece.text);
     if (g_roster_open) {
         for (const auto& cat : g_roster_source.cats) g_font_glyphs.AddText(cat.name.c_str());
         for (const auto& room : g_roster_source.locations) g_font_glyphs.AddText(room.label.c_str());
@@ -303,6 +306,23 @@ bool UpdateFont() {
 
 void NativeSidebarClicked() {
     g_native_toggle_requested.store(true, std::memory_order_release);
+}
+
+void FurnitureShortcut() {
+    g_furniture_shortcut_requested.store(true,std::memory_order_release);
+}
+
+void ConnectFurniturePlanner() {
+    const auto module=GetModuleHandleW(L"HousePlanner.dll");
+    if(!module)return;
+    const auto get=reinterpret_cast<HpGetUiApi>(GetProcAddress(module,"HousePlannerGetUiApi"));
+    const auto* ui=get?get():nullptr;
+    if(!ui||ui->version!=HOUSE_TOOLS_UI_VERSION||ui->size!=sizeof(HpUiApi)||
+       !ui->attach||!ui->state||!ui->request||!ui->profile_text||!ui->room||!ui->pieces)return;
+    g_furniture_api=ui;
+    g_house_tab=HouseTab::Furniture;
+    ui->attach(FurnitureShortcut);
+    Log("House Tools connected to House Planner. Furniture, Cats, Rooms and Adventure share the sidebar button.");
 }
 
 void DrawListBeforeCursor();
@@ -363,6 +383,7 @@ bool Initialize(HDC dc) {
         Log("Native sidebar could not start. See mod_logs/chainloader.log for the native-UI diagnostic.");
         MessageBoxA(g_window,"RoomCatList could not initialize its sidebar. Check that all Mod files are from the same version and Mewjector API v3 is installed.","RoomCatList could not start",MB_OK|MB_ICONINFORMATION);
     }
+    if(native_started) ConnectFurniturePlanner();
     Log(std::string("RoomCatList 0.16.3 ready; native sidebar/input startup=") + (native_started ? "yes" : "no") + "; complete bottom rows and reachable destination selectors at all text sizes.");
     return native_started;
 }
@@ -389,10 +410,10 @@ namespace {
 void HandleRosterRequests() {
     using namespace roomcats;
     if (!g_open || !g_roster_open || (!g_roster_requested && !g_roster_apply_requested)) return;
+    if (NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction()) return;
     const auto request = g_roster_requested;
     g_roster_requested.reset();
     const bool apply = std::exchange(g_roster_apply_requested, false);
-    if (NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction()) return;
 
     const auto image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     auto source = ReadFocusedRoom(image, true, true);
@@ -513,6 +534,17 @@ void DrawListBeforeCursor() {
                 PollRoom(true);
                 g_open = g_has_house;
             }
+            bool select_furniture=false;
+            if(g_furniture_shortcut_requested.exchange(false,std::memory_order_acq_rel)) {
+                if(g_open&&g_house_tab==HouseTab::Furniture) {
+                    if(g_mouse.PopupOpen())g_close_move_popup=true;
+                    else g_open=false;
+                } else {
+                    PollRoom(!g_open);
+                    g_open=g_has_house;
+                    select_furniture=g_open;
+                }
+            }
             if (g_open) PollRoom(false);
             HandleScreeningRequests();
             HandleRosterRequests();
@@ -540,6 +572,7 @@ void DrawListBeforeCursor() {
                 g_pad_frame = roomcats::UpdateGamepadInput(g_open && g_has_house && GetForegroundWindow() == g_window);
                 const bool popup_before_frame = g_mouse.PopupOpen();
                 ImGui::NewFrame();
+                if(select_furniture) SelectHouseTab(HouseTab::Furniture);
                 HandleGamepadBack(popup_before_frame);
                 if (g_has_house) DrawUi();
                 else {
@@ -622,6 +655,7 @@ BOOL WINAPI DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         roomcats::BootstrapNativeAssets(module);
         InstallSwapImport();
     } else if (reason == DLL_PROCESS_DETACH && reserved == nullptr && g_swap_slot && g_original_swap) {
+        if(g_furniture_api&&GetModuleHandleW(L"HousePlanner.dll")) g_furniture_api->attach(nullptr);
         roomcats::StopNativeSidebar();
         DWORD previous = 0;
         if (VirtualProtect(g_swap_slot, sizeof(void*), PAGE_READWRITE, &previous)) {

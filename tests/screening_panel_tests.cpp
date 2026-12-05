@@ -57,11 +57,11 @@ void Click() {
 }
 ImGuiWindow* Panel() { return ImGui::FindWindowByName("猫咪列表###RoomCatsPanel"); }
 ImGuiTable* Table() { return GImGui->Tables.GetByKey(ImHashStr(g_view.screening ? "RoomCatsScreeningRowsV1" : "RoomCatsDetailsRowsV6",0,Panel()->ID)); }
-void Toolbar() { auto* p=Panel(); Point(p->WorkRect.Max.x-12,p->WorkRect.Min.y+ImGui::GetFrameHeight()*0.5f); Frame(2); Click(); }
+void Toolbar() { auto* p=Panel(); Point(p->WorkRect.Max.x-12,HouseToolsBodyY(p)+ImGui::GetFrameHeight()*0.5f); Frame(2); Click(); }
 void AdultToolbar() {
     auto* p=Panel(); const auto padding=ImGui::GetStyle().FramePadding.x*2;
     Point(p->WorkRect.Max.x-ImGui::CalcTextSize("新生猫筛选").x-padding-ImGui::GetStyle().ItemSpacing.x-12,
-        p->WorkRect.Min.y+ImGui::GetFrameHeight()*0.5f); Frame(2); Click();
+        HouseToolsBodyY(p)+ImGui::GetFrameHeight()*0.5f); Frame(2); Click();
 }
 void Cell(int index) {
     auto* table=Table(); Point(table->Columns[index].WorkMinX+35,
@@ -92,7 +92,7 @@ int TestScreeningPanel() {
     Cell(TableColumnIndex(Position)); CHECK_NEWBORN(!g_mouse.PopupOpen() && !HasPendingCatMove() && writes==0);
     Cell(TableColumnIndex(Name)); CHECK_NEWBORN(inspected==1 && writes==0);
     // Back/cancel restores the original list and does not run the plan.
-    auto* p=Panel(); Point(p->WorkRect.Min.x+20,p->WorkRect.Min.y+8); Frame(2); Click();
+    auto* p=Panel(); Point(p->WorkRect.Min.x+20,HouseToolsBodyY(p)+8); Frame(2); Click();
     CHECK_NEWBORN(!g_view.screening && !g_screening_plan && writes==0 && world.cats[1].active);
     Toolbar(); CHECK_NEWBORN(g_view.screening && ScreeningDecision(2)->choice==ReviewChoice::Keep); Keep();
     CHECK_NEWBORN(writes==0); Toolbar(); Frame(15);

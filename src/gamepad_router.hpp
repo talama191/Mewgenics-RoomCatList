@@ -19,6 +19,7 @@ private:
     std::array<Control,32> buttons_{};
     std::vector<Click> clicks_;
     bool active_ = false, back_ = false, pointer_registered_ = false;
+    int tab_delta_ = 0;
     void Observe(Control& c, bool held, bool capture) {
         if (!held) { c = {}; return; }
         if (!c.held) { c.held = true; c.owner = capture ? List : Game; }
@@ -39,6 +40,7 @@ public:
         for (auto& c : buttons_) if (c.held) c.owner = Blocked;
         active_ = active;
         back_ = false;
+        tab_delta_ = 0;
     }
     bool ButtonForGame(unsigned index, bool down, MouseRouter& mouse) {
         if (index >= buttons_.size()) return down;
@@ -57,8 +59,12 @@ public:
             }
         } else {
             const bool was_held = c.held;
-            Observe(c, down, active_ && mouse.CapturesPointer());
-            if (down && !was_held && c.owner == List && index == 1) back_ = true;
+            const bool shoulder=index==9||index==10; // SDL left and right shoulders.
+            Observe(c, down, active_ && (mouse.CapturesPointer() || (shoulder && !mouse.HasButtons())));
+            if (down && !was_held && c.owner == List) {
+                if(index==1)back_=true;
+                if(shoulder)tab_delta_=index==9?-1:1;
+            }
         }
         return down && c.owner == Game;
     }
@@ -74,6 +80,7 @@ public:
     }
     std::vector<Click> TakeClicks() { auto result = std::move(clicks_); clicks_.clear(); return result; }
     bool TakeBack() { const bool result = back_; back_ = false; return result; }
+    int TakeTab() { const int result=tab_delta_; tab_delta_=0; return result; }
     void Reset(MouseRouter& mouse) {
         SetActive(false,mouse);
         if (pointer_registered_) mouse.Up(kGamepadMouseButton);

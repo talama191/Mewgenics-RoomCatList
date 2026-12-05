@@ -32,19 +32,12 @@ void DrawTeamClasses() {
 void DrawRosterPlanner() {
     using namespace roomcats;
     const auto status = GetCatTransferStatus();
-    if (ui::Button(Tx("返回名单##RosterBack"))) CloseRoster();
-    if (!g_roster_open) return;
-    ImGui::SameLine();
-    ImGui::TextUnformatted(Tx("猫舍规划"));
-    ImGui::Separator();
     const bool busy = NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction();
     ImGui::BeginDisabled(busy);
-    if (ui::Button(Tx("规划房间与繁育"))) g_roster_requested = g_roster_goal = RosterGoal::Rooms;
-    ImGui::SameLine();
-    if (ui::Button(Tx("规划出征队伍"))) g_roster_requested = g_roster_goal = RosterGoal::Adventure;
-    ImGui::Spacing();
     if(g_roster_goal==RosterGoal::Adventure) DrawTeamClasses();
-    if(ImGui::Checkbox(Tx("Add icons to unmarked cats"),&g_roster_options.mark)) g_roster_requested=g_roster_goal;
+    if(ui::Button(Tx(g_roster_goal==RosterGoal::Rooms?"重新规划房间":"重新规划队伍"))) g_roster_requested=g_roster_goal;
+    if(ImGui::GetContentRegionAvail().x>=ImGui::GetFontSize()*30) ImGui::SameLine();
+    if(ui::Checkbox(Tx("为未标记的猫添加图标"),&g_roster_options.mark)) g_roster_requested=g_roster_goal;
     ImGui::EndDisabled();
     ImGui::Spacing();
     if (!g_roster_feedback.empty()) ImGui::TextWrapped("%s", g_roster_feedback.c_str());
@@ -55,7 +48,7 @@ void DrawRosterPlanner() {
         for(std::size_t i=0;i<=plan.alternatives.size();++i) {
             if(i) ImGui::SameLine();
             const auto label=i?std::string(Tx("Option"))+" "+std::to_string(i+1):std::string(Tx("Best fit"));
-            if(ui::Button(label.c_str())) g_roster_team=i;
+            if(ImGui::RadioButton(label.c_str(),g_roster_team==i)) g_roster_team=i;
         }
         ImGui::EndDisabled();
     }
@@ -64,6 +57,10 @@ void DrawRosterPlanner() {
     const auto& marks=team?team->marks:plan.marks;
     const auto& cats=team?team->cats:plan.party;
     const auto& reasons=team?team->reasons:plan.reasons;
+    auto name_with_icon=[&](const Cat& cat) {
+        const auto mark=std::find_if(marks.begin(),marks.end(),[&](const auto& next){return next.cat==cat.id;});
+        return MarkerGlyph(mark==marks.end()?cat.details.marker:mark->marker)+cat.name;
+    };
     if (!plan.message.empty()) ImGui::TextWrapped("%s", plan.message.c_str());
     if (g_roster_submitted) {
         ImGui::Text(Tx("Applied %zu of %zu changes"), status.completed, status.total);
@@ -103,19 +100,13 @@ void DrawRosterPlanner() {
             for (std::size_t i = 0; i < cats.size(); ++i)
                 if (const auto* cat = RosterCat(cats[i])) {
                     const auto label=plan.classes[i]==PartyClass::Auto?std::string(Tx(roles[i])):ClassLabel(PartyClassName(plan.classes[i]));
-                    ImGui::BulletText("%s  ·  %s  ·  %s", label.c_str(),cat->name.c_str(),reasons[i].c_str());
+                    ImGui::BulletText("%s  ·  %s  ·  %s", label.c_str(),name_with_icon(*cat).c_str(),reasons[i].c_str());
                 }
         }
         if (plan.goal==RosterGoal::Rooms) for(const auto& room:plan.rooms) {
             ImGui::Spacing();
             ImGui::Text("%s  ·  %s",RoomLabel(room.room.substr(5)).c_str(),RoomRoleName(room.role));
-            for(auto id:room.cats) if(const auto* cat=RosterCat(id)) ImGui::BulletText("%s",cat->name.c_str());
-        }
-        if(!marks.empty()) {
-            ImGui::Spacing();
-            ImGui::TextUnformatted(Tx("New cat icons"));
-            for(const auto& mark:marks) if(const auto* cat=RosterCat(mark.cat))
-                ImGui::BulletText("%s  %s",MarkerGlyph(mark.marker).c_str(),cat->name.c_str());
+            for(auto id:room.cats) if(const auto* cat=RosterCat(id)) ImGui::BulletText("%s",name_with_icon(*cat).c_str());
         }
     }
     ImGui::EndChild();

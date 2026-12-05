@@ -117,7 +117,7 @@ class SidebarTests(unittest.TestCase):
         self.assertLess(down[1][1][0],up[1][1][0])
         self.assertGreater(over[0][2][1][0],down[0][2][1][0])
 
-    def test_cat_head_and_list_have_separate_visible_ink(self):
+    def test_house_tools_icon_keeps_ink_and_four_window_cutouts(self):
         result=NativeUi.from_tags(self.result_tags)
         exported=self.result_abc.qualified_name(self.result_abc.instances[-1]['name']).decode()
         icon=result.frame(result.symbols[exported],label='up')[1][0]
@@ -126,9 +126,9 @@ class SidebarTests(unittest.TestCase):
         self.assertEqual(len(groups),1) # Only ink; paper is a separate display layer.
         edges=[((a[0]/20,a[1]/20),(b[0]/20,b[1]/20)) for a,b in groups[0][1]]
         mask=edge_mask(edges,(152,144))
-        for point in ((49,60),(15,35),(104,42),(130,42),(130,74),(130,106)):
+        for point in ((75,38),(32,80),(76,80),(76,105),(120,103)):
             self.assertEqual(mask.getpixel(point),255,point)
-        for point in ((31,76),(66,76),(49,98),(130,60),(130,90)):
+        for point in ((53,74),(98,74),(53,104),(98,104),(140,105)):
             self.assertEqual(mask.getpixel(point),0,point)
 
     def test_multiple_doabc_source_is_rejected(self):

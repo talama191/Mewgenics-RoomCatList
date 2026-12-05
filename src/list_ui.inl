@@ -49,7 +49,7 @@ void ClearTraitHover() {
 }
 
 void ClearMovePopup() {
-    if ((g_move_popup_cat || g_rules_popup_drawn || g_language_popup_drawn || g_display_popup_drawn) && ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+    if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         ImGui::ClosePopupToLevel(0, true);
     g_move_popup_cat = 0;
     g_move_popup_drawn = g_close_move_popup = false;
@@ -59,8 +59,22 @@ void ClearMovePopup() {
     g_mouse.SetPopupOpen(false);
 }
 
+void SelectHouseTab(HouseTab tab) {
+    if (tab==g_house_tab || (tab==HouseTab::Furniture&&!g_furniture_api)) return;
+    ClearMovePopup();
+    ClearTraitHover();
+    CloseRoster();
+    g_house_tab=tab;
+    if(tab==HouseTab::Furniture)g_furniture_entered=false;
+    if(tab==HouseTab::Rooms||tab==HouseTab::Adventure) {
+        g_roster_open=true;
+        g_roster_goal=tab==HouseTab::Rooms?roomcats::RosterGoal::Rooms:roomcats::RosterGoal::Adventure;
+        g_roster_requested=g_roster_goal;
+    }
+}
+
 bool RequestListBack() {
-    if (g_roster_open) { CloseRoster(); return true; }
+    if (g_house_tab!=HouseTab::Cats) { SelectHouseTab(HouseTab::Cats); return true; }
     if (g_view_history.empty()) return false;
     g_pending_view_back = true;
     return true;
@@ -74,6 +88,8 @@ void ResetListViews() {
     g_sort_dirty = true;
     g_screening_plan.reset(); g_prepare_screening = g_confirm_screening = g_screening_submitted = false;
     CloseRoster();
+    g_house_tab=g_furniture_api?HouseTab::Furniture:HouseTab::Cats;
+    g_furniture_entered=false;
 }
 
 void ApplyQueuedListView() {
@@ -360,6 +376,34 @@ void DrawTraitHover() {
 #include "screening_settings_ui.inl"
 #include "screening_ui.inl"
 #include "roster_ui.inl"
+#include "furniture_ui.inl"
+
+void DrawHouseTabs() {
+    using namespace roomcats;
+    const int first=g_furniture_api?0:1;
+    const int count=4-first;
+    if(g_pad_frame.tab_delta&&!g_mouse.PopupOpen()&&!g_mouse.HasButtons()) {
+        const int active=static_cast<int>(g_house_tab)-first;
+        SelectHouseTab(static_cast<HouseTab>(first+(active+g_pad_frame.tab_delta+count)%count));
+    }
+    constexpr const char* labels[]{"家具布局", "猫咪列表", "房间安排", "出征队伍"};
+    const auto& style=ImGui::GetStyle();
+    const float width=(ImGui::GetContentRegionAvail().x-style.ItemSpacing.x*(count-1))/count;
+    const float height=std::max(28.0f*ListFontScale(),ImGui::GetFrameHeight());
+    for(int i=first;i<4;i++) {
+        if(i>first)ImGui::SameLine();
+        const auto tab=static_cast<HouseTab>(i);
+        ImGui::PushID(i);
+        if(ImGui::Selectable(Tx(labels[i]),g_house_tab==tab,0,{width,height})) SelectHouseTab(tab);
+        ImGui::PopID();
+    }
+    if(g_pad_frame.connected) {
+        ImGui::PushStyleColor(ImGuiCol_Text,ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s",Tx("肩键切换标签 · A 选择 · B 返回 · 右摇杆滚动"));
+        ImGui::PopStyleColor();
+    }
+    ImGui::Separator();
+}
 
 void DrawColumnHeaders() {
     using namespace roomcats;
@@ -423,31 +467,34 @@ void DrawUi() {
         auto* popup = GImGui->OpenPopupStack.back().Window;
         if (popup && g_pad_frame.scroll_y != 0) ImGui::SetScrollY(popup,popup->Scroll.y+g_pad_frame.scroll_y*650*io.DeltaTime);
     }
-    const float height = std::min(780.0f, io.DisplaySize.y - 80.0f);
-    const float width = std::min(1420.0f, io.DisplaySize.x - 64.0f);
-    ImGui::SetNextWindowSize({width, height}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos({io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f}, ImGuiCond_FirstUseEver, {0.5f, 0.5f});
-    const ImVec2 max_size{std::max(1.0f,io.DisplaySize.x-32),std::max(1.0f,io.DisplaySize.y-32)};
+    const float hud_top=std::ceil(io.DisplaySize.y*.14f);
+    const ImVec2 max_size{std::max(1.0f,io.DisplaySize.x-32),std::max(1.0f,io.DisplaySize.y-hud_top-16)};
     const ImVec2 min_size{std::min(620*ListFontScale(),max_size.x),std::min(350*ListFontScale(),max_size.y)};
+    const ImVec2 initial{std::min(1420.f,max_size.x),std::min(780.f,max_size.y)};
+    ImGui::SetNextWindowSize(initial,ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos({io.DisplaySize.x*.5f,hud_top+(io.DisplaySize.y-hud_top-16)*.5f},ImGuiCond_FirstUseEver,{.5f,.5f});
     ImGui::SetNextWindowSizeConstraints(min_size,max_size);
-    if(g_resize_for_font) {
-        if(const auto* panel=ImGui::FindWindowByName("猫咪列表###RoomCatsPanel")) {
-            const ImVec2 size{std::clamp(panel->SizeFull.x,min_size.x,max_size.x),std::clamp(panel->SizeFull.y,min_size.y,max_size.y)};
+    if(const auto* panel=ImGui::FindWindowByName("House Tools###RoomCatsPanel")) {
+        const ImVec2 size{std::clamp(panel->SizeFull.x,min_size.x,max_size.x),std::clamp(panel->SizeFull.y,min_size.y,max_size.y)};
+        const ImVec2 pos{std::clamp(panel->Pos.x,16.f,std::max(16.f,io.DisplaySize.x-size.x-16)),
+            std::clamp(panel->Pos.y,hud_top,std::max(hud_top,io.DisplaySize.y-size.y-16))};
+        if(g_resize_for_font||panel->SizeFull.x!=size.x||panel->SizeFull.y!=size.y)
             ImGui::SetNextWindowSize(size);
-            ImGui::SetNextWindowPos({std::clamp(panel->Pos.x,16.0f,std::max(16.0f,io.DisplaySize.x-size.x-16)),
-                std::clamp(panel->Pos.y,16.0f,std::max(16.0f,io.DisplaySize.y-size.y-16))});
-        }
-        g_resize_for_font=false;
+        if(panel->Pos.x!=pos.x||panel->Pos.y!=pos.y)ImGui::SetNextWindowPos(pos);
     }
-    if (ImGui::Begin(roomcats::Tx("猫咪列表###RoomCatsPanel"), &g_open, ImGuiWindowFlags_NoCollapse)) {
+    g_resize_for_font=false;
+    if (ImGui::Begin(Tx("家园工具###RoomCatsPanel"), &g_open, ImGuiWindowFlags_NoCollapse)) {
         ApplyListFontScale();
-        roomcats::ui::WindowPaper(true,false,roomcats::Tx("猫咪列表"));
+        roomcats::ui::WindowPaper(true,false,Tx("家园工具"));
         const auto position = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         // ImGui's resize border extends four pixels outside the window.
         g_panel_rect = {static_cast<int>(position.x) - 4, static_cast<int>(position.y) - 4,
             static_cast<int>(position.x + size.x) + 4, static_cast<int>(position.y + size.y) + 4};
-        if (g_roster_open) {
+        DrawHouseTabs();
+        if (g_house_tab==HouseTab::Furniture) {
+            DrawFurniture();
+        } else if (g_roster_open) {
             DrawRosterPlanner();
         } else {
         if (g_view.IsParents() || g_view.screening) {
@@ -462,13 +509,6 @@ void DrawUi() {
             ImGui::SameLine();
             ImGui::TextDisabled(roomcats::Tx("  %zu 只猫咪"), g_snapshot.cats.size());
             DrawScreeningToolbar();
-            if (!g_view.IsParents() && !g_view.screening && !roomcats::NewbornBatchActive()) {
-                if (roomcats::ui::Button(roomcats::Tx("猫舍规划"))) {
-                    g_roster_open = true;
-                    g_roster_requested = roomcats::RosterGoal::Rooms;
-                    ClearMovePopup(); ClearTraitHover();
-                }
-            }
             ImGui::Separator();
             std::string table_id=g_view.screening ? "RoomCatsScreeningRowsV1" : "RoomCatsDetailsRowsV6";
             if(g_font_percent!=100) table_id+="Font"+std::to_string(g_font_percent);
@@ -479,7 +519,7 @@ void DrawUi() {
             else if (ImGui::BeginTable(table_id.c_str(), CatColumnCount+(g_view.screening ? 2 : 0),
                     ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY |
                     ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit,
-                    {0, ImGui::GetContentRegionAvail().y - ListFooterHeight() - ImGui::GetTextLineHeightWithSpacing() * ((g_move_feedback.empty() ? 0 : 1) + (g_pad_frame.connected ? 1 : 0) + (g_view.screening ? (g_screening_plan && g_screening_plan->kind==roomcats::ScreeningKind::Adult ? 4 : 3) : 0))})) {
+                    {0, ImGui::GetContentRegionAvail().y - ListFooterHeight() - ImGui::GetTextLineHeightWithSpacing() * ((g_move_feedback.empty() ? 0 : 1) + (g_view.screening ? (g_screening_plan && g_screening_plan->kind==roomcats::ScreeningKind::Adult ? 4 : 3) : 0))})) {
                 if (g_restore_view_scroll) {
                     ImGui::SetScrollX(g_view.scroll.x); ImGui::SetScrollY(g_view.scroll.y);
                     g_restore_view_scroll = false; g_reset_list_scroll = false;
@@ -562,13 +602,12 @@ void DrawUi() {
         if(g_view.screening) DrawScreeningSummary();
         if (!g_move_feedback.empty()) ImGui::TextUnformatted(g_move_feedback.c_str());
         DrawListFooter();
-        if (g_pad_frame.connected) ImGui::TextDisabled(roomcats::Tx("手柄：左摇杆移动光标 · A 点击 · B 返回 · 右摇杆滚动"));
         }
     }
     DrawScreeningSettings();
     ImGui::End();
     if (g_move_popup_cat && !g_move_popup_drawn) ClearMovePopup();
-    const bool popup_open = (g_move_popup_drawn || g_rules_popup_drawn || g_language_popup_drawn || g_display_popup_drawn) && ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    const bool popup_open = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     g_mouse.SetPopupOpen(popup_open);
     if (!popup_open) g_move_popup_cat = 0;
     DrawTraitHover();

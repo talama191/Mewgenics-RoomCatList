@@ -36,8 +36,8 @@ int TestLanguagePanel() {
     auto house=newborn_test::House(); house.cats={newborn_test::MakeCat(1,0,44,51)};
     g_snapshot=house; g_open=g_has_house=true;
     Frame(3);
-    auto* panel=ImGui::FindWindowByName("Cat List###RoomCatsPanel");
-    assert(panel && std::strstr(panel->Name,"Cat List"));
+    auto* panel=ImGui::FindWindowByName("House Tools###RoomCatsPanel");
+    assert(panel && std::strstr(panel->Name,"House Tools"));
     assert(ClassLabel("Fighter")=="Fighter" && Tx("好突变")==std::string("Good"));
     assert(std::string(ImGui::SaveIniSettingsToMemory()).find("code=en")!=std::string::npos);
 
@@ -49,7 +49,7 @@ int TestLanguagePanel() {
         ImGui::CalcTextSize(Tx("大猫数量控制")).x+item+style.ItemSpacing.x;
     const float combo_left=panel->ContentRegionRect.Max.x-
         (118+style.ItemSpacing.x+settings+actions);
-    Point(combo_left+50,panel->WorkRect.Min.y+ImGui::GetFrameHeight()*.5f);
+    Point(combo_left+50,HouseToolsBodyY(panel)+ImGui::GetFrameHeight()*.5f);
     Frame(2); Click();
     assert(g_language_popup_drawn && g_mouse.PopupOpen());
     auto* popup=GImGui->OpenPopupStack.back().Window;
@@ -66,7 +66,7 @@ int TestLanguagePanel() {
         ImGui::CalcTextSize(Tx("大猫数量控制")).x+item+style.ItemSpacing.x;
     const float chinese_left=panel->ContentRegionRect.Max.x-
         (118+style.ItemSpacing.x+chinese_settings+chinese_actions);
-    Point(chinese_left+50,panel->WorkRect.Min.y+ImGui::GetFrameHeight()*.5f);
+    Point(chinese_left+50,HouseToolsBodyY(panel)+ImGui::GetFrameHeight()*.5f);
     Frame(2); Click();
     assert(g_language_popup_drawn && g_mouse.PopupOpen());
     g_pad_frame.back_pressed=true; Frame(2);

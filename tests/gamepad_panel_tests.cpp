@@ -7,6 +7,32 @@ namespace {
 roomcats::GamepadRouter pad;
 int actions=0, moves=0, game_clicks=0, last_target=-1;
 roomcats::CatActionKind last_kind{};
+int furniture_reads=0;
+
+int FurnitureState(HpUiState* state) {
+    *state={};
+    state->revision=7;
+    state->ready=state->fit_more=1;
+    state->rooms=2;
+    return 1;
+}
+const char* FurnitureProfile(unsigned,int explanation) { return explanation?"Test room priorities":"Balanced"; }
+int FurnitureRoom(unsigned index,HpUiRoom* room) {
+    *room={};
+    std::snprintf(room->name,sizeof(room->name),"%s",index?"Floor 1 right":"Attic");
+    room->purpose=index?"General room":"Breeding room";
+    room->explanation="Selected room details.";
+    room->pieces=70;
+    return 1;
+}
+unsigned FurniturePieces(unsigned,HpUiPiece* items,unsigned capacity) {
+    ++furniture_reads;
+    for(unsigned i=0;i<capacity;i++) std::snprintf(items[i].text,sizeof(items[i].text),"Wood Chair  +1 Comfort");
+    return capacity;
+}
+int RequestFurniture(HpUiAction,unsigned,int,std::uint64_t) { return 1; }
+const HpUiApi furniture_api{sizeof(HpUiApi),HOUSE_TOOLS_UI_VERSION,nullptr,FurnitureState,
+    FurnitureProfile,FurnitureRoom,FurniturePieces,RequestFurniture};
 std::vector<roomcats::NpcChoice> Choices(const roomcats::RoomSnapshot&,const roomcats::Cat&) {
     return {{0,"NPC",true,""},{1,"Disabled NPC",false,"Not accepted"},{8,"Discard",true,""}};
 }
@@ -24,6 +50,7 @@ void Frame(int count=1) {
             ImGui::GetIO().AddMouseButtonEvent(0,click.down || (g_mouse.ListButtons() & 1u));
         }
         g_pad_frame.back_pressed=pad.TakeBack();
+        g_pad_frame.tab_delta=pad.TakeTab();
         const bool popup=g_mouse.PopupOpen();
         ImGui::NewFrame(); HandleGamepadBack(popup);
         if (g_has_house) DrawUi();
@@ -36,6 +63,7 @@ void Click() {
     Frame(2); pad.ButtonForGame(0,false,g_mouse); Frame(3);
 }
 void Back() { pad.ButtonForGame(1,true,g_mouse); Frame(2); pad.ButtonForGame(1,false,g_mouse); Frame(2); }
+void Shoulder(unsigned button) { pad.ButtonForGame(button,true,g_mouse); Frame(2); pad.ButtonForGame(button,false,g_mouse); Frame(2); }
 void PointAtOption(int index) {
     auto* menu=GImGui->OpenPopupStack.back().Window;
     Move(menu->Pos.x+ImGui::GetStyle().WindowPadding.x+25,
@@ -116,6 +144,25 @@ int main() {
     CHECK(g_open && !g_has_house && g_snapshot.cats.size()==visible.cats.size());
     ApplyRoomSnapshot(visible,false,0); Frame(3); CHECK(g_open && g_has_house && !g_reset_list_scroll);
     Move(table->Columns[Position].WorkMinX+40,y); Frame(2); Back(); CHECK(!g_open);
+
+    g_furniture_api=&furniture_api;
+    g_house_tab=HouseTab::Cats;
+    g_open=true;
+    io.DisplaySize={1280,720};
+    Move(20,20); Frame(3); Shoulder(9);
+    CHECK(g_house_tab==HouseTab::Furniture && g_furniture.room==0 && furniture_reads==1);
+    CHECK(panel->Pos.y>=std::ceil(io.DisplaySize.y*.14f));
+    ImGuiWindow* details=nullptr;
+    for(auto* window:GImGui->Windows) if(std::strstr(window->Name,"##FurnitureDetails")) details=window;
+    CHECK(details);
+    Move(details->Pos.x+24,details->Pos.y+25); Frame(3);
+    g_pad_frame.scroll_y=1; Frame(20); g_pad_frame.scroll_y=0;
+    CHECK(details->Scroll.y>0 && furniture_reads==1);
+    Shoulder(10); CHECK(g_house_tab==HouseTab::Cats);
+    Shoulder(10); CHECK(g_house_tab==HouseTab::Rooms && g_roster_requested==RosterGoal::Rooms);
+    Shoulder(10); CHECK(g_house_tab==HouseTab::Adventure && g_roster_requested==RosterGoal::Adventure);
+    Shoulder(10); CHECK(g_house_tab==HouseTab::Furniture);
+    Back(); CHECK(g_house_tab==HouseTab::Cats);
     ConfigureCatActions(nullptr,nullptr); ConfigureCatMoves(nullptr,nullptr); roomcats::ui::Reset(); ImGui::DestroyContext();
-    std::cout << "Gamepad pointer UI passed: coordinate clicks, location/NPC/disabled/discard/name/sort, scrolling, trait hover, outside game input, no D-pad navigation, popup back/dismissal, fast taps and House resume.\n";
+    std::cout << "Gamepad UI passed: pointer actions, dropdown dismissal, scrolling, House resume, all four tabs, furniture results and HUD clearance.\n";
 }

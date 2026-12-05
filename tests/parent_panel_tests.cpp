@@ -117,7 +117,8 @@ int TestParentPanel() {
     CHECK(g_sort.column==Age && g_sorted_rows.front()==1);
     auto* panel=ImGui::FindWindowByName("猫咪列表###RoomCatsPanel");
     Point(panel->Pos.x+ImGui::GetStyle().WindowPadding.x+25,
-          panel->Pos.y+panel->TitleBarHeight+ImGui::GetStyle().WindowPadding.y+8); Frame(2); Click();
+          HouseToolsBodyY(panel)+ImGui::GetFrameHeight()*.5f);
+    Frame(2); Click();
     CHECK(!g_view.IsParents() && g_view_history.empty() && g_snapshot.cats.size()==90);
     CHECK(g_sort.column==Age && !g_sort.Ascending() && g_sorted_rows.front()==89);
     CHECK(Table()->InnerWindow->Scroll.x==original_scroll.x && Table()->InnerWindow->Scroll.y==original_scroll.y);

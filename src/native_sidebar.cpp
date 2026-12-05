@@ -235,7 +235,7 @@ void __cdecl UiTick(void*) {
         // and input path used by the game's icon-only sidebar controls.
         g_button = MewUI_CreateButtonFromNode(&info);
         if (!g_button) { g_api.Log(kOwner, "Native Button creation failed."); return; }
-        g_api.Log(kOwner, "Native sidebar Button attached to the House HUD; generation=%u.", generation);
+        g_api.Log(kOwner, "House Tools button attached to the native sidebar; generation=%u.", generation);
     }
 }
 }

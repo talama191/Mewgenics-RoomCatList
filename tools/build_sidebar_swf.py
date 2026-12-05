@@ -8,7 +8,6 @@ from pathlib import Path
 import argparse
 import hashlib
 import json
-import math
 import struct
 import zlib
 from abc_patch import append_button_class
@@ -104,22 +103,13 @@ def sprite(character, children):
     return tag(39, struct.pack("<HH", character, 1) + b"".join(children) + tag(1) + tag(0))
 
 
-def circle(x, y, radius, sides=24):
-    return [(x + radius * math.cos(2*math.pi*i/sides), y + radius * math.sin(2*math.pi*i/sides))
-            for i in range(sides)]
-
-
-def cat_list_icon(character):
-    # One ink silhouette with reversed eye/nose holes. Keep the native paper
-    # in a separate display object: overlapping border/ink fill contours in
-    # the old shape canceled out in the engine, leaving only a tiny face.
-    head=[(8,18),(32,38),(47,35),(64,38),(87,16),(90,65),(94,82),
-          (90,100),(79,114),(64,123),(48,126),(28,121),(13,110),(5,94),(4,76),(8,56)]
-    paths=[(1,head),(1,list(reversed(circle(31,76,5.5)))),
-           (1,list(reversed(circle(66,76,5.5)))),(1,[(49,103),(56,94),(42,94)])]
-    for y in (38,70,102):
-        paths.append((1,circle(104,y+4,4,16)))
-        paths.append((1,[(115,y),(150,y-1),(149,y+8),(114,y+9)]))
+def house_tools_icon(character):
+    # A roof over four windows represents the four tabs in House Tools.
+    house = [(7,64),(75,13),(146,63),(129,64),(129,127),(22,127),(22,64)]
+    paths = [(1,house)]
+    for x in (41,86):
+        for y in (67,96):
+            paths.append((1,[(x,y),(x,y+17),(x+24,y+17),(x+24,y)]))
     return polygon_shape(character,paths,[(38,38,35,255)],(0,152,0,144))
 
 
@@ -289,7 +279,7 @@ def build(base=None):
     output = bytearray(base[:tag_start(base)])
     for kind, body, raw in entries:
         if kind == 39 and struct.unpack_from("<H", body)[0] == hud_id:
-            output += cat_list_icon(first) + button + tag(39, changed_hud)
+            output += house_tools_icon(first) + button + tag(39, changed_hud)
         elif kind == 82:
             output += tag(82, script_body[:script_offset] + merged_abc)
         elif kind == 76:

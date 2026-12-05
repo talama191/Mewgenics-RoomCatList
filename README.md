@@ -12,18 +12,22 @@
 
 ## Plan Cats
 
-Open **Cat List → Plan Cats** at home. **Arrange Rooms** reads the furniture
+Open **House Tools** from the left sidebar. **Rooms** reads the furniture
 effects and previews breeding pairs, arena and mutation candidates, and the
 cats in each room. **Add icons to unmarked cats** adds the role's game icon when
 you apply the plan. Existing icons are kept. House-marked cats and kittens stay
 where you put them.
 
-**Prepare Adventure** lets you pick four classes or use **Auto**. It recommends
+**Adventure** lets you pick four classes or use **Auto**. It recommends
 cats for each slot, shows their relevant stats, and offers alternatives when
 enough adults are available. The selected option stages cats in the box and
 reserves breeders. An adventure plan keeps cats already in the box. Assign the
 suggested collars on the game's collar screen. If the roster is short, the
 planner suggests waiting for kittens, breeding, or recruiting strays.
+
+If House Planner is installed, the same panel includes a **Furniture** tab.
+Use **LB/RB** to change tabs, the left stick and **A** to select, the right
+stick to scroll, and **B** to go back.
 
 ## 安装
 

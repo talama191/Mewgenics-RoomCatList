@@ -103,7 +103,7 @@ int MakeUiThemePreview(bool chinese) {
     const auto width=[&](const char* label) { return ImGui::CalcTextSize(label).x+style.FramePadding.x*2; };
     const float x=panel->ContentRegionRect.Max.x-width(Tx("新生猫筛选"))-width(Tx("大猫数量控制"))-
         style.ItemSpacing.x*2-width(Tx("筛选设置"))*.5f;
-    const float y=panel->WorkRect.Min.y+ImGui::GetFrameHeight()*.5f;
+    const float y=HouseToolsBodyY(panel)+ImGui::GetFrameHeight()*.5f;
     g_mouse.Move(int(x),int(y));io.AddMousePosEvent(x,y);Frame();
     io.AddMouseButtonEvent(0,true);Frame();io.AddMouseButtonEvent(0,false);
     for(int i=0;i<15;++i) Frame();

@@ -126,6 +126,7 @@ GamepadFrame UpdateGamepadInput(bool capture) {
             io.AddMouseButtonEvent(0,click.down || (g_mouse->ListButtons() & 1u));
         }
         frame.back_pressed = g_router.TakeBack();
+        frame.tab_delta = g_router.TakeTab();
         g_needs_observation.store(g_router.NeedsObservation(),std::memory_order_relaxed);
     }
     frame.connected = pad != nullptr;

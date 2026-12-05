@@ -13,10 +13,14 @@
 #include "adult_plan.hpp"
 #include "screening_choices.hpp"
 #include "roster_plan.hpp"
+#include "house_tools_api.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <charconv>
+#include <climits>
+#include <cstdio>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,6 +42,17 @@ bool g_move_popup_drawn = false, g_close_move_popup = false;
 std::string g_move_feedback;
 roomcats::GamepadFrame g_pad_frame;
 roomcats::RoomSnapshot g_snapshot;
+enum class HouseTab { Furniture, Cats, Rooms, Adventure };
+HouseTab g_house_tab=HouseTab::Cats;
+const HpUiApi* g_furniture_api=nullptr;
+bool g_furniture_entered=false;
+struct FurnitureView {
+    unsigned profile=0, room=0, listed_room=UINT_MAX;
+    std::uint64_t revision=0;
+    bool fit_more=true;
+    std::vector<HpUiRoom> rooms;
+    std::vector<HpUiPiece> pieces;
+} g_furniture;
 bool g_roster_open = false, g_roster_apply_requested = false, g_roster_submitted = false;
 std::optional<roomcats::RosterGoal> g_roster_requested;
 std::optional<roomcats::RosterPlan> g_roster_plan;
