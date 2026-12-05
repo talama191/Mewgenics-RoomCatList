@@ -30,6 +30,7 @@ inline const auto& UiTextCatalog() {
         {"舒适度", "Comfort"}, {"刺激", "Stimulation"}, {"健康", "Health"}, {"吸引力", "Appeal"},
         {"突变", "Mutation"}, {"打斗奖励", "Fight reward"}, {"打斗风险", "Fight risk"},
         {"重新规划房间", "Refresh Room Plan"}, {"重新规划队伍", "Refresh Team"},
+        {"猫咪会根据各房间当前的家具属性分配。", "Cat assignments use the furniture currently placed in each room."},
         {"为未标记的猫添加图标", "Add icons to unmarked cats"},
         {"猫舍规划", "Plan Cats"},
         {"返回名单##RosterBack", "Back to Cat List##RosterBack"},

@@ -512,6 +512,17 @@ void DrawUi() {
             ImGui::Separator();
             std::string table_id=g_view.screening ? "RoomCatsScreeningRowsV1" : "RoomCatsDetailsRowsV6";
             if(g_font_percent!=100) table_id+="Font"+std::to_string(g_font_percent);
+            const auto& style = ImGui::GetStyle();
+            // The combo baseline adds padding to the two-line cells. Give the clipper one fixed row stride.
+            const float row_height = std::ceil(std::max(ImGui::GetFrameHeight(),
+                ImGui::GetTextLineHeight() * 2 + style.ItemSpacing.y + style.FramePadding.y) + style.CellPadding.y * 2);
+            const int summary_lines = g_view.screening ? (g_screening_plan && g_screening_plan->kind==ScreeningKind::Adult ? 4 : 3) : 0;
+            const int feedback_lines = g_move_feedback.empty() ? 0 : 1;
+            const float table_space = ImGui::GetContentRegionAvail().y - ListFooterHeight()
+                - ImGui::GetTextLineHeightWithSpacing() * (summary_lines + feedback_lines);
+            const float table_height = std::max(table_space, row_height + style.ScrollbarSize + 4);
+            // Let the header scroll in a compact panel so it cannot cover the final row's controls.
+            const int frozen_header = table_height >= row_height * 2 + style.ScrollbarSize + 4 ? 1 : 0;
             if (g_snapshot.cats.empty()) {
                 if(g_view.screening) DrawEmptyScreeningReview();
                 else ImGui::TextDisabled("%s", g_snapshot.room ? roomcats::Tx("此房间暂无猫咪。") : roomcats::Tx("家园暂无猫咪。"));
@@ -519,7 +530,7 @@ void DrawUi() {
             else if (ImGui::BeginTable(table_id.c_str(), CatColumnCount+(g_view.screening ? 2 : 0),
                     ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY |
                     ImGuiTableFlags_ScrollX | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingFixedFit,
-                    {0, ImGui::GetContentRegionAvail().y - ListFooterHeight() - ImGui::GetTextLineHeightWithSpacing() * ((g_move_feedback.empty() ? 0 : 1) + (g_view.screening ? (g_screening_plan && g_screening_plan->kind==roomcats::ScreeningKind::Adult ? 4 : 3) : 0))})) {
+                    {0, table_height})) {
                 if (g_restore_view_scroll) {
                     ImGui::SetScrollX(g_view.scroll.x); ImGui::SetScrollY(g_view.scroll.y);
                     g_restore_view_scroll = false; g_reset_list_scroll = false;
@@ -527,19 +538,11 @@ void DrawUi() {
                 if (!pad_popup && g_pad_frame.scroll_x != 0) ImGui::SetScrollX(ImGui::GetScrollX()+g_pad_frame.scroll_x*650*io.DeltaTime);
                 if (!pad_popup && g_pad_frame.scroll_y != 0 && !g_trait_hover.cat) ImGui::SetScrollY(ImGui::GetScrollY()+g_pad_frame.scroll_y*650*io.DeltaTime);
                 SetupScreeningColumns();
-                ImGui::TableSetupScrollFreeze(g_view.screening ? 2 : 3, 1);
+                ImGui::TableSetupScrollFreeze(g_view.screening ? 2 : 3, frozen_header);
                 DrawColumnHeaders();
                 if (g_sort_dirty || g_sorted_rows.size() != g_snapshot.cats.size()) {
                     RebuildTableRows();
                 }
-                // Combos set a padded text baseline for the rest of the row.
-                // Two-line name/parent cells inherit that offset too. Reserve
-                // it in every row (including group headers), otherwise the
-                // clipper underestimates the scroll range and cuts off the end.
-                // Round up so fractional font sizes keep one stable stride.
-                const auto& style = ImGui::GetStyle();
-                const float row_height = std::ceil(std::max(ImGui::GetFrameHeight(),
-                    ImGui::GetTextLineHeight() * 2 + style.ItemSpacing.y + style.FramePadding.y) + style.CellPadding.y * 2);
                 ImGuiListClipper clipper;
                 clipper.Begin(static_cast<int>(g_table_rows.size()),row_height);
                 if (g_move_popup_cat)

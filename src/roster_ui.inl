@@ -35,6 +35,7 @@ void DrawRosterPlanner() {
     const bool busy = NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction();
     ImGui::BeginDisabled(busy);
     if(g_roster_goal==RosterGoal::Adventure) DrawTeamClasses();
+    else ImGui::TextWrapped("%s", Tx("猫咪会根据各房间当前的家具属性分配。"));
     if(ui::Button(Tx(g_roster_goal==RosterGoal::Rooms?"重新规划房间":"重新规划队伍"))) g_roster_requested=g_roster_goal;
     if(ImGui::GetContentRegionAvail().x>=ImGui::GetFontSize()*30) ImGui::SameLine();
     if(ui::Checkbox(Tx("为未标记的猫添加图标"),&g_roster_options.mark)) g_roster_requested=g_roster_goal;
