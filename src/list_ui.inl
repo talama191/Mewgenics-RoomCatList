@@ -66,9 +66,10 @@ void SelectHouseTab(HouseTab tab) {
     CloseRoster();
     g_house_tab=tab;
     if(tab==HouseTab::Furniture)g_furniture_entered=false;
-    if(tab==HouseTab::Rooms||tab==HouseTab::Adventure) {
+    if(tab==HouseTab::Rooms||tab==HouseTab::Adventure||tab==HouseTab::Donations) {
         g_roster_open=true;
-        g_roster_goal=tab==HouseTab::Rooms?roomcats::RosterGoal::Rooms:roomcats::RosterGoal::Adventure;
+        g_roster_goal=tab==HouseTab::Rooms?roomcats::RosterGoal::Rooms:
+            tab==HouseTab::Adventure?roomcats::RosterGoal::Adventure:roomcats::RosterGoal::Donations;
         g_roster_requested=g_roster_goal;
     }
 }
@@ -381,16 +382,18 @@ void DrawTraitHover() {
 void DrawHouseTabs() {
     using namespace roomcats;
     const int first=g_furniture_api?0:1;
-    const int count=4-first;
+    constexpr int tab_count=static_cast<int>(HouseTab::Count);
+    const int count=tab_count-first;
     if(g_pad_frame.tab_delta&&!g_mouse.PopupOpen()&&!g_mouse.HasButtons()) {
         const int active=static_cast<int>(g_house_tab)-first;
         SelectHouseTab(static_cast<HouseTab>(first+(active+g_pad_frame.tab_delta+count)%count));
     }
-    constexpr const char* labels[]{"家具布局", "猫咪列表", "房间安排", "出征队伍"};
+    constexpr const char* labels[]{"家具布局", "猫咪列表", "房间安排", "出征队伍", "捐赠建议"};
+    static_assert(std::size(labels)==tab_count);
     const auto& style=ImGui::GetStyle();
     const float width=(ImGui::GetContentRegionAvail().x-style.ItemSpacing.x*(count-1))/count;
     const float height=std::max(28.0f*ListFontScale(),ImGui::GetFrameHeight());
-    for(int i=first;i<4;i++) {
+    for(int i=first;i<tab_count;i++) {
         if(i>first)ImGui::SameLine();
         const auto tab=static_cast<HouseTab>(i);
         ImGui::PushID(i);

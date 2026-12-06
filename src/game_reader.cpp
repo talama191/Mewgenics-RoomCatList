@@ -328,6 +328,33 @@ CatFamily ReadCatFamily(std::uintptr_t manager, std::uint64_t cat, int game_day)
     return family;
 }
 
+void ReadRosterPedigree(RoomSnapshot& snapshot) {
+    snapshot.pedigree.clear();
+    if (!snapshot.valid || !snapshot.in_house || !snapshot.cat_database) return;
+    std::vector<std::uint64_t> generation;
+    std::unordered_set<std::uint64_t> seen;
+    for (const auto& cat : snapshot.cats) {
+        if (!cat.id || !cat.active || cat.record_only) continue;
+        generation.push_back(cat.id);
+        seen.insert(cat.id);
+        if (cat.parents.valid) snapshot.pedigree.emplace(cat.id, cat.parents.ids);
+    }
+    for (int depth = 0; depth < kRosterFamilyDepth && !generation.empty(); ++depth) {
+        std::vector<std::uint64_t> next;
+        for (const auto id : generation) {
+            auto known = snapshot.pedigree.find(id);
+            if (known == snapshot.pedigree.end()) {
+                std::array<std::uint64_t, 2> parents{};
+                if (!ReadParentIds(snapshot.cat_database + 0x38, id, parents)) continue;
+                known = snapshot.pedigree.emplace(id, parents).first;
+            }
+            for (const auto parent : known->second)
+                if (parent && seen.insert(parent).second) next.push_back(parent);
+        }
+        generation = std::move(next);
+    }
+}
+
 RoomSnapshot ReadFocusedRoom(std::uintptr_t image, bool include_cats, bool all_cats,
                             const std::array<std::uint64_t,2>* requested_ids) {
     RoomSnapshot out;

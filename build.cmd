@@ -49,7 +49,7 @@ cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\cat_moves_te
 if errorlevel 1 goto :failed
 cat_moves_tests.exe
 if not "%errorlevel%"=="0" goto :failed
-cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\roster_plan_tests.cpp" roster_plan.obj cat_moves.obj adult_plan.obj newborn_plan.obj game_reader.obj cat_details.obj room_labels.obj /Fe:roster_plan_tests.exe
+cl /nologo /std:c++17 /EHsc /MT /utf-8 /O2 /W3 "%ROOMCAT_ROOT%tests\roster_plan_tests.cpp" roster_plan.obj cat_moves.obj cat_actions.obj adult_plan.obj newborn_plan.obj game_reader.obj cat_details.obj room_labels.obj /Fe:roster_plan_tests.exe
 if errorlevel 1 goto :failed
 roster_plan_tests.exe
 if not "%errorlevel%"=="0" goto :failed

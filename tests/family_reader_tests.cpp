@@ -77,6 +77,19 @@ void TestFamilyReader() {
     assert(family.valid && family.names[0] == "父名" && family.names[1] == "母名" && loads == 1);
     for (int i=0;i<100;++i) assert(ReadCatFamily(Address(f.manager),42,10).names == family.names);
     assert(loads == 1 && std::memcmp(before.data(),f.slots.data(),sizeof(before)) == 0);
+    // The archived relatives in the pedigree have no active cat actor or name cache.
+    f.slots[20] = {1001,8000,8001,0}; f.controls[20] = 118;
+    f.slots[24] = {8000,-1,-1,0}; f.controls[24] = 101;
+    f.header.size = 4; f.CloneControls(); Put(Address(f.manager),0x38,f.header);
+    RoomSnapshot snapshot;
+    snapshot.valid = snapshot.in_house = true;
+    snapshot.cat_database = Address(f.manager);
+    Cat child; child.id = 42; child.parents = family;
+    snapshot.cats.push_back(child);
+    ReadRosterPedigree(snapshot);
+    assert((snapshot.pedigree.at(1001) == std::array<std::uint64_t,2>{8000,8001}));
+    assert((snapshot.pedigree.at(8000) == std::array<std::uint64_t,2>{0,0}));
+    assert(!snapshot.pedigree.count(8001) && loads == 1);
     Fixture::Name(f.parent_a,L"已改名",1001);
     assert(ReadCatFamily(Address(f.manager),42,10).names[0] == "已改名");
     assert(ReadCatFamily(Address(f.manager),43,10).names[0].empty() && loads == 2);

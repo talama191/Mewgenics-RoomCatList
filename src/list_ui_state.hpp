@@ -42,7 +42,7 @@ bool g_move_popup_drawn = false, g_close_move_popup = false;
 std::string g_move_feedback;
 roomcats::GamepadFrame g_pad_frame;
 roomcats::RoomSnapshot g_snapshot;
-enum class HouseTab { Furniture, Cats, Rooms, Adventure };
+enum class HouseTab { Furniture, Cats, Rooms, Adventure, Donations, Count };
 HouseTab g_house_tab=HouseTab::Cats;
 const HpUiApi* g_furniture_api=nullptr;
 bool g_furniture_entered=false;
@@ -59,6 +59,7 @@ std::optional<roomcats::RosterPlan> g_roster_plan;
 roomcats::RosterOptions g_roster_options{{},true};
 roomcats::RosterGoal g_roster_goal=roomcats::RosterGoal::Rooms;
 std::size_t g_roster_team=0;
+int g_donation_preferred=-1;
 roomcats::RoomSnapshot g_roster_source;
 std::string g_roster_feedback;
 void CloseRoster() {

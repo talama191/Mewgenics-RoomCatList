@@ -254,6 +254,11 @@ bool UpdateFont() {
     if (g_roster_open) {
         for (const auto& cat : g_roster_source.cats) g_font_glyphs.AddText(cat.name.c_str());
         for (const auto& room : g_roster_source.locations) g_font_glyphs.AddText(room.label.c_str());
+        if (g_roster_plan) {
+            for (const auto& reason : g_roster_plan->mutation_reasons) g_font_glyphs.AddText(reason.c_str());
+            for (const auto& team : g_roster_plan->alternatives)
+                for (const auto& reason : team.mutation_reasons) g_font_glyphs.AddText(reason.c_str());
+        }
     }
     g_font_glyphs.AddText(g_view.child_name.c_str());
     if(g_screening_plan) {
@@ -418,13 +423,16 @@ void HandleRosterRequests() {
     const auto image = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
     auto source = ReadFocusedRoom(image, true, true);
     ReadPopulationComfort(source);
+    ReadRosterPedigree(source);
     if (request) {
         std::unordered_set<std::uint64_t> box_eligible;
-        if (*request == RosterGoal::Adventure) if (const auto* box = AdventureBox(source)) {
+        if (*request != RosterGoal::Rooms) {
+            const auto* box = AdventureBox(source);
             for (const auto& cat : source.cats) {
                 if (!cat.details.valid || cat.details.age < 2 || ProtectedCat(cat)) continue;
                 std::string reason;
-                if (CanMoveCatTo(source, cat, *box, reason)) box_eligible.insert(cat.id);
+                if (box ? CanMoveCatTo(source, cat, *box, reason) : *request == RosterGoal::Donations)
+                    box_eligible.insert(cat.id);
             }
         }
         g_roster_plan = PlanRoster(source, *request, box_eligible,g_roster_options);
@@ -432,9 +440,12 @@ void HandleRosterRequests() {
         g_roster_source = std::move(source);
         g_roster_feedback.clear();
         g_roster_submitted = false;
-        Log(std::string("Roster preview: ") + (*request == RosterGoal::Rooms ? "rooms" : "adventure") +
+        Log(std::string("Roster preview: ") + (*request == RosterGoal::Rooms ? "rooms" :
+            *request == RosterGoal::Adventure ? "adventure" : "donations") +
             "; cats=" + std::to_string(g_roster_source.cats.size()) +
             "; pairs=" + std::to_string(g_roster_plan->pairs.size()) +
+            "; donations=" + std::to_string(g_roster_plan->donations.size()) +
+            "; close pairs remaining=" + std::to_string(g_roster_plan->close_room_pairs) +
             "; moves=" + std::to_string(g_roster_plan->moves.size()));
     } else if (apply && g_roster_plan && !g_roster_submitted) {
         const auto& expected = g_roster_source;
@@ -445,7 +456,7 @@ void HandleRosterRequests() {
                         a.comfort_base==b.comfort_base && a.mutation==b.mutation && a.appeal==b.appeal &&
                         a.fight_reward==b.fight_reward;
                 });
-        if (!source.valid || source.suspended || !same_rooms ||
+        if (!source.valid || source.suspended || !same_rooms || source.pedigree != expected.pedigree ||
             source.population_comfort_valid!=expected.population_comfort_valid ||
             ScreeningFingerprint(source, ScreeningKind::Adult) != ScreeningFingerprint(expected, ScreeningKind::Adult))
             g_roster_feedback = Tx("家园或家具已变化，请重新规划。");

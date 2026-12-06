@@ -7,6 +7,9 @@
 
 namespace roomcats {
 using Stats = std::array<std::int32_t, 7>;
+enum MutationAspect { Attack, Reach, Survival, Mobility, Mana, Utility, MutationAspectCount };
+using MutationEffects = std::array<int, MutationAspectCount>;
+inline constexpr unsigned kNoMutationSlot = 32;
 struct Trait {
     std::string name;
     std::string effect;
@@ -14,6 +17,9 @@ struct Trait {
     bool quality = false;
     std::string name_en;
     std::string effect_en;
+    unsigned mutation_slot = kNoMutationSlot;
+    std::uint64_t mutation_key = 0;
+    MutationEffects mechanics{};
 };
 inline const std::string& TraitName(const Trait& trait) {
     return !Chinese() && !trait.name_en.empty() ? trait.name_en : trait.name;

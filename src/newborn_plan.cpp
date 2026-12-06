@@ -57,11 +57,13 @@ std::uint64_t NurseryFingerprint(const RoomSnapshot& s) {
     for(const auto* c:cats) {
         Hash(h,c->id); Hash(h,c->component); Hash(h,c->generation); Hash(h,c->location_key); Hash(h,c->name);
         Hash(h,c->record_only); Hash(h,c->details.valid); Hash(h,c->details.age); Hash(h,c->details.collar); Hash(h,c->details.marker);
+        Hash(h,c->details.sex);
+        std::uint64_t orientation=0; std::memcpy(&orientation,&c->details.sexuality,sizeof(orientation)); Hash(h,orientation);
         std::uint64_t coi=0; std::memcpy(&coi,&c->details.inbreeding,sizeof(coi)); Hash(h,coi);
         for(auto n:c->details.genetic) Hash(h,n);
         for(auto n:c->details.real) Hash(h,n);
         for(auto group:{&c->details.good,&c->details.bad,&c->details.diseases}) {
-            Hash(h,group->size()); for(const auto& t:*group) { Hash(h,t.name); Hash(h,t.effect); Hash(h,t.quality); }
+            Hash(h,group->size()); for(const auto& t:*group) { Hash(h,t.name); Hash(h,t.effect); Hash(h,t.quality); Hash(h,t.mutation_key); }
         }
         Hash(h,c->parents.valid); for(auto id:c->parents.ids) Hash(h,id);
     }

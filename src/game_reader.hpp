@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "cat_details.hpp"
 
@@ -22,6 +23,8 @@ struct CatFamily {
     std::array<std::uint64_t, 2> ids{};
     std::array<std::string, 2> names{};
 };
+inline constexpr int kRosterFamilyDepth = 5;
+using Pedigree = std::unordered_map<std::uint64_t, std::array<std::uint64_t, 2>>;
 struct Cat {
     std::uint64_t id = 0;
     std::string name;
@@ -52,6 +55,7 @@ struct RoomSnapshot {
     int game_day = -1;
     bool population_comfort_valid = false;
     std::uintptr_t cat_database = 0; // Save-session identity, stable across NPC scenes.
+    Pedigree pedigree; // Populated on roster requests, including cats no longer in the house.
 };
 
 bool ReadBytes(std::uintptr_t address, void* destination, std::size_t size) noexcept;
@@ -73,6 +77,7 @@ bool ReadComfortEffect(std::uintptr_t effect_vector, double& comfort, double* st
 bool ReadPopulationComfort(RoomSnapshot& snapshot);
 bool ReadParentIds(std::uintptr_t pedigree, std::uint64_t cat, std::array<std::uint64_t, 2>& parents);
 CatFamily ReadCatFamily(std::uintptr_t manager, std::uint64_t cat, int game_day);
+void ReadRosterPedigree(RoomSnapshot& snapshot);
 std::uintptr_t FindHouseHudRenderer(std::uintptr_t image, std::uintptr_t scene);
 std::string RoomLabel(const std::string& room_id);
 std::string LocalizedLocationLabel(const std::string& key, const std::string& old_label);

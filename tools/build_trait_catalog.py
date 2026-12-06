@@ -23,6 +23,51 @@ POSITIVE_DISORDERS = {
     'Dwarfism': {'quality': False},
 }
 
+# Rating units describe effects outside the seven effective stats. Keep the order in sync
+# with MutationAspect in cat_details.hpp and use native keys in every language.
+ATTACK, REACH, SURVIVAL, MOBILITY, MANA, UTILITY = range(6)
+DIRECT_MECHANICS = {'shield': (SURVIVAL, 1), 'divine_shield': (SURVIVAL, 4),
+                    'health_regen': (SURVIVAL, 2), 'mana_regen': (MANA, 3), 'speed': (MOBILITY, 4)}
+PASSIVE_MECHANICS = (
+    (ATTACK, {'ExtraBasicAttacks': 7, 'Trample': 5, 'BasicAttackCantMiss': 4,
+              'AddStatusToBasicAttack': 3, 'AddStatusToBasicMeleeAttack': 3,
+              'AddElementsToBasicAttack': 3, 'AddTemporaryEffectsToBasicAttack': 3,
+              'AddDamageToElementDamage': 3, 'BoostWeaponDamage': 4, 'CritChanceUp': 3,
+              'AddKnockbackDamage': 2, 'DamageUp': 3, 'CounterAttack': 3}),
+    (REACH, {'AddBonusRange': 5, 'AddBonusMeleeRange': 3, 'MakeBasicAttackPull': 2}),
+    (SURVIVAL, {'DodgeChance': 3, 'BackstabImmunity': 2, 'ReflectProjectiles': 4,
+                'KnockbackImmunity': 2, 'ElementImmune': 3, 'StatusImmunity': 4,
+                'FlatHealWhenDealDamage': 4, 'HealthRegenUp': 3, 'Thorns': 3, 'PoisonThorns': 3,
+                'BleedThorns': 3, 'KineticSpikes': 3, 'Brace': 3, 'MeleeRevengeDamage': 3,
+                'RevengeDamage': 3, 'BackflipWhenTargeted': 3, 'ChanceToBackflip': 2}),
+    (MOBILITY, {'AddMovement': 5, 'FreePathfindElement': 3, 'IgnoreTiles': 3, 'WaterWalk': 2}),
+    (MANA, {'AddManaRegen': 5, 'GainManaWhenAnythingDies': 4, 'ConjureBonusAbility': 4,
+            'StatusEveryXSpellCasts': 3, 'StatusEveryXSpellCastsEachTurn': 3, 'StatusOnCastSpell': 3}),
+    (UTILITY, {'AddLevelUpRerolls': 3, 'ShowHiddenThings': 4, 'CanRemoveCursedItems': 2,
+               'AddLootMultiplier': 3, 'RandomStatUp': 2, 'AlphaTurns': 6}),
+)
+MOVEMENT_OVERRIDES = {'BasicJump', 'BasicDig', 'ToadJump_BasicMove', 'Shadowstep'}
+
+
+def mutation_mechanics(definition):
+    result = [0] * 6
+    for key, (aspect, weight) in DIRECT_MECHANICS.items():
+        result[aspect] += round(float(scalar(definition, key, '0')) * weight)
+    passives = definition.get('passives', {})
+    if isinstance(passives, dict):
+        for aspect, rules in PASSIVE_MECHANICS:
+            for key, value in passives.items():
+                if key not in rules or value in ('0', 'false', 'None', ''):
+                    continue
+                negative = isinstance(value, str) and value.startswith('-')
+                result[aspect] += -rules[key] if negative else rules[key]
+        moves = (scalar(passives, 'ReplaceBasicMove'), scalar(passives, 'ReplaceBasicMove_Mutation'))
+        if any(move in MOVEMENT_OVERRIDES for move in moves) or scalar(definition, 'override_move') in MOVEMENT_OVERRIDES:
+            result[MOBILITY] += 5
+    if scalar(definition, 'attack') == 'FetusSpit':
+        result[REACH] += 4
+    return tuple(max(-12, min(12, points)) for points in result)
+
 
 def parse_gon(text):
     tokens = re.findall(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\n|[{}\[\]]|[^\s{}\[\]"]+', text, re.S)
@@ -148,7 +193,7 @@ def load_catalog(archive, language='zh-cn'):
                 delta = tuple(int(scalar(definition, stat, '0')) for stat in STATS)
                 mutations.append((category, int(key), scalar(definition, 'tag') == 'birth_defect',
                                   '\n'.join(lines) or ('暂无效果说明' if language == 'zh-cn' else 'No effect description available'),
-                                  delta, is_quality_mutation(definition)))
+                                  delta, is_quality_mutation(definition), mutation_mechanics(definition)))
         elif name == 'data/passives/disorders.gon':
             for key, definition in parse_gon(archive.text(name)).items():
                 if not isinstance(definition, dict):
@@ -165,7 +210,7 @@ def load_catalog(archive, language='zh-cn'):
                     delta = tuple(int(scalar(stats, stat, '0')) for stat in STATS)
                     disorders.append((key, title, disorder_effect(effective, translate, language), level,
                                       delta, key in POSITIVE_DISORDERS,
-                                      POSITIVE_DISORDERS.get(key, {}).get('quality', False)))
+                                      POSITIVE_DISORDERS.get(key, {}).get('quality', False), mutation_mechanics(effective)))
     titles = [(part, translate('MUTATION_' + name + '_NAME'),
                translate('MUTATION_' + name + '_NAME_BAD')) for part, name in PARTS]
     if not mutations or not disorders or missing:
@@ -189,19 +234,19 @@ def generate():
         raise ValueError('Trait language catalogs have different lengths')
     literal = lambda s: json.dumps(s, ensure_ascii=False)
     lines = ['// Generated from this installation. Do not commit or redistribute game text.', '#pragma once',
-             'struct MutationDefinition { const char* category; int id; bool bad; const char* effect; const char* effect_en; int stat_delta[7]; bool quality; };',
-             'struct DisorderDefinition { const char* id; const char* name; const char* name_en; const char* effect; const char* effect_en; int level; int stat_delta[7]; bool positive_mutation; bool quality; };',
+             'struct MutationDefinition { const char* category; int id; bool bad; const char* effect; const char* effect_en; int stat_delta[7]; bool quality; int mechanics[6]; };',
+             'struct DisorderDefinition { const char* id; const char* name; const char* name_en; const char* effect; const char* effect_en; int level; int stat_delta[7]; bool positive_mutation; bool quality; int mechanics[6]; };',
              'struct MutationTitle { unsigned part; const char* good; const char* bad; const char* good_en; const char* bad_en; };',
              'inline constexpr MutationDefinition kMutationDefinitions[] = {']
-    for (category, ident, bad, effect, delta, quality), en in zip(mutations, english_mutations):
-        lines.append('    {%s, %d, %s, %s, %s, {%s}, %s},' %
+    for (category, ident, bad, effect, delta, quality, mechanics), en in zip(mutations, english_mutations):
+        lines.append('    {%s, %d, %s, %s, %s, {%s}, %s, {%s}},' %
                      (literal(category), ident, str(bad).lower(), literal(effect), literal(en[3]),
-                      ', '.join(map(str, delta)), str(quality).lower()))
+                      ', '.join(map(str, delta)), str(quality).lower(), ', '.join(map(str, mechanics))))
     lines += ['};', 'inline constexpr DisorderDefinition kDisorderDefinitions[] = {']
-    for (ident, name, effect, level, delta, positive, quality), en in zip(disorders, english_disorders):
-        lines.append('    {%s, %s, %s, %s, %s, %d, {%s}, %s, %s},' %
+    for (ident, name, effect, level, delta, positive, quality, mechanics), en in zip(disorders, english_disorders):
+        lines.append('    {%s, %s, %s, %s, %s, %d, {%s}, %s, %s, {%s}},' %
                      (literal(ident), literal(name), literal(en[1]), literal(effect), literal(en[2]), level,
-                      ', '.join(map(str, delta)), str(positive).lower(), str(quality).lower()))
+                      ', '.join(map(str, delta)), str(positive).lower(), str(quality).lower(), ', '.join(map(str, mechanics))))
     lines += ['};', 'inline constexpr MutationTitle kMutationTitles[] = {']
     for (part, good, bad), en in zip(titles, english_titles):
         lines.append('    {%d, %s, %s, %s, %s},' % (part, literal(good), literal(bad), literal(en[1]), literal(en[2])))

@@ -41,7 +41,8 @@ template<class T> T Field(const std::array<unsigned char, kCatDataSize>& bytes, 
 }
 
 bool LookupMutation(std::uint64_t key, Trait& trait, bool& bad) {
-    const auto part = NormalizePart(static_cast<unsigned>(key));
+    const auto slot = static_cast<unsigned>(key);
+    const auto part = NormalizePart(slot);
     const auto id = static_cast<std::int32_t>(key >> 32);
     const auto category = Category(part);
     for (const auto& definition : kMutationDefinitions) {
@@ -51,6 +52,10 @@ bool LookupMutation(std::uint64_t key, Trait& trait, bool& bad) {
         trait.effect = definition.effect;
         trait.effect_en = definition.effect_en;
         std::memcpy(trait.stat_delta.data(), definition.stat_delta, sizeof(Stats));
+        trait.mutation_slot = slot;
+        trait.mutation_key = key;
+        static_assert(std::size(definition.mechanics) == MutationAspectCount);
+        std::copy(std::begin(definition.mechanics), std::end(definition.mechanics), trait.mechanics.begin());
         for (const auto& title : kMutationTitles)
             if (title.part == part) {
                 trait.name = bad ? title.bad : title.good;
@@ -73,6 +78,7 @@ Trait LookupDisorder(const std::string& id, std::int64_t level, bool* positive_m
         trait.name_en = best->name_en;
         trait.effect_en = best->effect_en;
         std::memcpy(trait.stat_delta.data(), best->stat_delta, sizeof(Stats));
+        std::copy(std::begin(best->mechanics), std::end(best->mechanics), trait.mechanics.begin());
         return trait;
     }
     return {id, roomcats::Tx("暂无对应效果说明"), {}, false, id, "No matching effect description"};

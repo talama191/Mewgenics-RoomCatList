@@ -29,13 +29,113 @@ void DrawTeamClasses() {
     ImGui::TextWrapped("%s",Tx("Choose collars available for this run. Assign them on the game's collar screen after staging the team."));
 }
 
+void DrawBreedingFocus() {
+    using namespace roomcats;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize()*11);
+    auto& focus = g_roster_options.breeding;
+    if (ui::BeginCombo(Tx("繁育目标"), BreedingFocusName(focus))) {
+        for (unsigned i = 0; i < static_cast<unsigned>(BreedingFocus::Count); ++i) {
+            const auto choice = static_cast<BreedingFocus>(i);
+            if (ImGui::Selectable(BreedingFocusName(choice), focus == choice)) {
+                focus = choice;
+                g_roster_requested = g_roster_goal;
+            }
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void ScrollRosterDetails() {
+    if (!g_mouse.PopupOpen() && g_pad_frame.scroll_y != 0)
+        ImGui::SetScrollY(ImGui::GetScrollY() + g_pad_frame.scroll_y * 650 * ImGui::GetIO().DeltaTime);
+}
+
+void DrawRosterIconLegend(roomcats::RosterGoal goal) {
+    using namespace roomcats;
+    if (!ImGui::CollapsingHeader(Tx("图标含义"))) return;
+    const auto entry = [](const char* marker, const char* label) {
+        ImGui::BulletText("%s %s", MarkerGlyph(marker).c_str(), label);
+    };
+    if (goal == RosterGoal::Rooms) {
+        for (const auto role : {RoomRole::Breeding, RoomRole::Arena, RoomRole::Mutation, RoomRole::Strays, RoomRole::General})
+            entry(RoomRoleMarker(role), RoomRoleName(role));
+        entry("appeal", Tx("手动保护留家"));
+    } else {
+        for (std::size_t role = 0; role < 4; ++role) entry(PartyRoleMarker(PartyClass::Auto, role), PartyRoleName(role));
+        entry(PartyRoleMarker(PartyClass::Thief, 0), Tx("快速近战"));
+        entry(PartyRoleMarker(PartyClass::Jester, 0), Tx("通用战术"));
+    }
+    ImGui::Spacing();
+}
+
+std::string DonationRecipientLabel(int npc) {
+    return std::string(roomcats::NpcLabel(npc)) + " · " + roomcats::DonationGoalName(npc);
+}
+
+void DrawDonations() {
+    using namespace roomcats;
+    if (ui::Button(Tx("刷新捐赠建议"))) g_roster_requested = RosterGoal::Donations;
+    std::array<bool, 7> recipients{};
+    if (g_roster_plan) for (const auto& donation : g_roster_plan->donations)
+        for (int npc : donation.recipients) recipients[npc] = true;
+    if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize()*29) ImGui::SameLine();
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x*0.75f, ImGui::GetFontSize()*15));
+    const auto preferred = g_donation_preferred < 0 ? std::string(Tx("自动选择NPC")) : DonationRecipientLabel(g_donation_preferred);
+    if (ui::BeginCombo(Tx("优先NPC"), preferred.c_str())) {
+        if (ImGui::Selectable(Tx("自动选择NPC"), g_donation_preferred < 0)) g_donation_preferred = -1;
+        for (int npc = 0; npc < static_cast<int>(recipients.size()); ++npc) {
+            if (recipients[npc] && ImGui::Selectable(DonationRecipientLabel(npc).c_str(), g_donation_preferred == npc))
+                g_donation_preferred = npc;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextWrapped("%s", Tx("推荐可腾出的成年猫，并优先推荐接收条件较少满足的NPC。"));
+    if (!g_roster_plan) return;
+    if (!g_roster_plan->message.empty()) ImGui::TextWrapped("%s", g_roster_plan->message.c_str());
+    if (g_roster_plan->donations.empty()) return;
+    ImGui::Separator();
+    if (ImGui::BeginChild("##DonationDetails")) {
+        ScrollRosterDetails();
+        for (const auto& donation : g_roster_plan->donations) {
+            const auto* cat = RosterCat(donation.cat);
+            if (!cat) continue;
+            const auto name = MarkerGlyph(cat->details.marker) + cat->name;
+            ImGui::TextUnformatted(name.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled(Tx("遗传总计 %lld · 良性突变 %zu"), TotalStats(cat->details.genetic), cat->details.good.size());
+            ImGui::TextWrapped("%s", donation.reason.c_str());
+            if (donation.recipients.empty()) {
+                ImGui::TextWrapped("%s", Tx("暂时保留，当前没有可接收的NPC。"));
+            } else {
+                const bool has_preferred = std::find(donation.recipients.begin(), donation.recipients.end(), g_donation_preferred) != donation.recipients.end();
+                const int first = has_preferred ? g_donation_preferred : donation.recipients.front();
+                ImGui::TextWrapped("%s%s", Tx("送至 "), DonationRecipientLabel(first).c_str());
+                if (donation.recipients.size() > 1) {
+                    std::string alternatives;
+                    for (const int npc : donation.recipients) if (npc != first) {
+                        if (!alternatives.empty()) alternatives += " · ";
+                        alternatives += DonationRecipientLabel(npc);
+                    }
+                    ImGui::TextWrapped("%s  %s", Tx("同时可送至"), alternatives.c_str());
+                }
+            }
+            ImGui::Separator();
+        }
+    }
+    ImGui::EndChild();
+}
+
 void DrawRosterPlanner() {
     using namespace roomcats;
+    if (g_roster_goal == RosterGoal::Donations) { DrawDonations(); return; }
     const auto status = GetCatTransferStatus();
     const bool busy = NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction();
     ImGui::BeginDisabled(busy);
     if(g_roster_goal==RosterGoal::Adventure) DrawTeamClasses();
-    else ImGui::TextWrapped("%s", Tx("猫咪会根据各房间当前的家具属性分配。"));
+    else {
+        ImGui::TextWrapped("%s", Tx("猫咪会根据各房间当前的家具属性分配。"));
+        DrawBreedingFocus();
+    }
     if(ui::Button(Tx(g_roster_goal==RosterGoal::Rooms?"重新规划房间":"重新规划队伍"))) g_roster_requested=g_roster_goal;
     if(ImGui::GetContentRegionAvail().x>=ImGui::GetFontSize()*30) ImGui::SameLine();
     if(ui::Checkbox(Tx("为未标记的猫添加图标"),&g_roster_options.mark)) g_roster_requested=g_roster_goal;
@@ -58,11 +158,14 @@ void DrawRosterPlanner() {
     const auto& marks=team?team->marks:plan.marks;
     const auto& cats=team?team->cats:plan.party;
     const auto& reasons=team?team->reasons:plan.reasons;
+    const auto& mutations=team?team->mutation_reasons:plan.mutation_reasons;
     auto name_with_icon=[&](const Cat& cat) {
         const auto mark=std::find_if(marks.begin(),marks.end(),[&](const auto& next){return next.cat==cat.id;});
         return MarkerGlyph(mark==marks.end()?cat.details.marker:mark->marker)+cat.name;
     };
     if (!plan.message.empty()) ImGui::TextWrapped("%s", plan.message.c_str());
+    if (plan.close_room_pairs)
+        ImGui::TextColored(ui::Warning(), Tx("仍有 %zu 对近亲同住，可腾出房间后重新规划。"), plan.close_room_pairs);
     if (g_roster_submitted) {
         ImGui::Text(Tx("Applied %zu of %zu changes"), status.completed, status.total);
         if (!status.message.empty()) ImGui::TextWrapped("%s", status.message.c_str());
@@ -79,8 +182,8 @@ void DrawRosterPlanner() {
 
     ImGui::Separator();
     if (ImGui::BeginChild("##RosterDetails")) {
-        if (g_pad_frame.scroll_y != 0)
-            ImGui::SetScrollY(ImGui::GetScrollY() + g_pad_frame.scroll_y * 650 * ImGui::GetIO().DeltaTime);
+        ScrollRosterDetails();
+        DrawRosterIconLegend(plan.goal);
         if (!plan.pairs.empty()) {
             ImGui::TextUnformatted(Tx("留家繁育"));
             for (const auto& pair : plan.pairs) {
@@ -92,16 +195,26 @@ void DrawRosterPlanner() {
                         RoomLabel(pair.room.substr(5)).c_str());
                 else
                     ImGui::BulletText("%s + %s", first->name.c_str(), second->name.c_str());
+                const char* family = Tx(pair.distant_relatives ? "有远亲关系" : pair.incomplete_family ?
+                    "未发现共同祖先，部分家谱缺失" : "五代内未发现共同祖先");
+                ImGui::Indent();
+                ImGui::TextDisabled("%s", family);
+                if (pair.mutation_slots) ImGui::TextDisabled(Tx("%d 个可遗传突变部位"), pair.mutation_slots);
+                ImGui::Unindent();
             }
             ImGui::Spacing();
         }
         if (cats[0]) {
-            constexpr const char* roles[]{"前排", "物理输出", "法术输出", "辅助"};
             ImGui::TextUnformatted(Tx("出征队伍与建议定位"));
             for (std::size_t i = 0; i < cats.size(); ++i)
                 if (const auto* cat = RosterCat(cats[i])) {
-                    const auto label=plan.classes[i]==PartyClass::Auto?std::string(Tx(roles[i])):ClassLabel(PartyClassName(plan.classes[i]));
+                    const auto label=plan.classes[i]==PartyClass::Auto?std::string(PartyRoleName(i)):ClassLabel(PartyClassName(plan.classes[i]));
                     ImGui::BulletText("%s  ·  %s  ·  %s", label.c_str(),name_with_icon(*cat).c_str(),reasons[i].c_str());
+                    if (!mutations[i].empty()) {
+                        ImGui::Indent();
+                        ImGui::TextWrapped("%s", mutations[i].c_str());
+                        ImGui::Unindent();
+                    }
                 }
         }
         if (plan.goal==RosterGoal::Rooms) for(const auto& room:plan.rooms) {

@@ -161,8 +161,9 @@ int main() {
     Shoulder(10); CHECK(g_house_tab==HouseTab::Cats);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Rooms && g_roster_requested==RosterGoal::Rooms);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Adventure && g_roster_requested==RosterGoal::Adventure);
+    Shoulder(10); CHECK(g_house_tab==HouseTab::Donations && g_roster_requested==RosterGoal::Donations);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Furniture);
     Back(); CHECK(g_house_tab==HouseTab::Cats);
     ConfigureCatActions(nullptr,nullptr); ConfigureCatMoves(nullptr,nullptr); roomcats::ui::Reset(); ImGui::DestroyContext();
-    std::cout << "Gamepad UI passed: pointer actions, dropdown dismissal, scrolling, House resume, all four tabs, furniture results and HUD clearance.\n";
+    std::cout << "Gamepad UI passed: pointer actions, dropdown dismissal, scrolling, House resume, all five tabs, furniture results and HUD clearance.\n";
 }

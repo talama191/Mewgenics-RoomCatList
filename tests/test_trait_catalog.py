@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from build_trait_catalog import parse_gon, clean_text, load_catalog, is_quality_mutation, GameArchive, game_directory
+from build_trait_catalog import parse_gon, clean_text, load_catalog, is_quality_mutation, mutation_mechanics, GameArchive, game_directory
 
 
 class TraitCatalogTests(unittest.TestCase):
@@ -26,12 +26,18 @@ class TraitCatalogTests(unittest.TestCase):
         self.assertEqual(clean_text('力\u200b量 [img:str]+2\\n[b]说明[/b]'), '力量 力量+2\n说明')
         self.assertEqual(clean_text('[s:.7][img:comfort]+1[/s]'), '舒适度+1')
 
+    def test_mutation_mechanics_keep_stat_trades_and_purpose_separate(self):
+        self.assertEqual(mutation_mechanics({'dex': '2', 'con': '-1'}), (0, 0, 0, 0, 0, 0))
+        self.assertEqual(mutation_mechanics({'mana_regen': '1', 'shield': '-1', 'passives': {'AddBonusRange': '1'}}),
+                         (0, 5, -1, 0, 3, 0))
+        self.assertEqual(mutation_mechanics({'override_move': 'BasicJump'}), (0, 0, 0, 5, 0, 0))
+
     def test_installed_definitions(self):
         mutations, diseases, titles, unknown = load_catalog(GameArchive(game_directory() / 'resources.gpak'))
         self.assertFalse(unknown)
-        definitions = {(category, ident): (bad, effect) for category, ident, bad, effect, delta, quality in mutations}
-        deltas = {(category, ident): delta for category, ident, bad, effect, delta, quality in mutations}
-        quality = {(category, ident): quality for category, ident, bad, effect, delta, quality in mutations}
+        definitions = {(category, ident): (bad, effect) for category, ident, bad, effect, *_ in mutations}
+        deltas = {(category, ident): delta for category, ident, bad, effect, delta, *_ in mutations}
+        quality = {(category, ident): quality for category, ident, bad, effect, delta, quality, _ in mutations}
         self.assertTrue(quality['body', 300])
         self.assertFalse(quality['body', 303])
         self.assertTrue(quality['body', 314])
@@ -59,15 +65,15 @@ class TraitCatalogTests(unittest.TestCase):
         _, disorders, _, _ = load_catalog(GameArchive(game_directory() / 'resources.gpak'))
         positives = {d[0]: d for d in disorders if d[5]}
         self.assertEqual(set(positives), {'Chungus', 'Dwarfism'})
-        self.assertEqual(positives['Chungus'], ('Chungus', '大块头', '体质 +4', 0, (0, 0, 4, 0, 0, 0, 0), True, True))
+        self.assertEqual(positives['Chungus'][:7], ('Chungus', '大块头', '体质 +4', 0, (0, 0, 4, 0, 0, 0, 0), True, True))
         dwarf = positives['Dwarfism']
         self.assertEqual(dwarf[1], '侏儒症')
         self.assertIn('闪避几率+10%', dwarf[2])
-        self.assertEqual(dwarf[4:], ((-2, 2, -2, 0, 2, 0, 2), True, False))
+        self.assertEqual(dwarf[4:7], ((-2, 2, -2, 0, 2, 0, 2), True, False))
         # Other stat boosts do not grant a blanket disease exemption.
         definitions = {d[0]: d for d in disorders}
         for ident in ('PrimordialDwarf', 'Gigantism', 'Gargantuan', 'Gigachad', 'FattyLiver', 'Touched', 'Rabies'):
-            self.assertEqual(definitions[ident][5:], (False, False))
+            self.assertEqual(definitions[ident][5:7], (False, False))
 
     def test_english_catalog_tracks_the_same_native_ids_and_effects(self):
         archive = GameArchive(game_directory() / 'resources.gpak')
