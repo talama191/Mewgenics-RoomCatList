@@ -33,9 +33,9 @@ PASSIVE_MECHANICS = (
               'AddStatusToBasicAttack': 3, 'AddStatusToBasicMeleeAttack': 3,
               'AddElementsToBasicAttack': 3, 'AddTemporaryEffectsToBasicAttack': 3,
               'AddDamageToElementDamage': 3, 'BoostWeaponDamage': 4, 'CritChanceUp': 3,
-              'AddKnockbackDamage': 2, 'DamageUp': 3, 'CounterAttack': 3}),
+              'AddKnockbackDamage': 2, 'DamageUp': 3, 'CounterAttack': 3, 'Quivered': 4}),
     (REACH, {'AddBonusRange': 5, 'AddBonusMeleeRange': 3, 'MakeBasicAttackPull': 2}),
-    (SURVIVAL, {'DodgeChance': 3, 'BackstabImmunity': 2, 'ReflectProjectiles': 4,
+    (SURVIVAL, {'BackstabImmunity': 2, 'ReflectProjectiles': 4,
                 'KnockbackImmunity': 2, 'ElementImmune': 3, 'StatusImmunity': 4,
                 'FlatHealWhenDealDamage': 4, 'HealthRegenUp': 3, 'Thorns': 3, 'PoisonThorns': 3,
                 'BleedThorns': 3, 'KineticSpikes': 3, 'Brace': 3, 'MeleeRevengeDamage': 3,
@@ -44,7 +44,7 @@ PASSIVE_MECHANICS = (
     (MANA, {'AddManaRegen': 5, 'GainManaWhenAnythingDies': 4, 'ConjureBonusAbility': 4,
             'StatusEveryXSpellCasts': 3, 'StatusEveryXSpellCastsEachTurn': 3, 'StatusOnCastSpell': 3}),
     (UTILITY, {'AddLevelUpRerolls': 3, 'ShowHiddenThings': 4, 'CanRemoveCursedItems': 2,
-               'AddLootMultiplier': 3, 'RandomStatUp': 2, 'AlphaTurns': 6}),
+               'AddLootMultiplier': 3, 'RandomStatUp': 2, 'AlphaTurns': 10}),
 )
 MOVEMENT_OVERRIDES = {'BasicJump', 'BasicDig', 'ToadJump_BasicMove', 'Shadowstep'}
 
@@ -61,6 +61,14 @@ def mutation_mechanics(definition):
                     continue
                 negative = isinstance(value, str) and value.startswith('-')
                 result[aspect] += -rules[key] if negative else rules[key]
+        dodge = scalar(passives, 'DodgeChance', '0')
+        dodge_percent = float(dodge[:-1]) if dodge.endswith('%') else 100 * float(dodge)
+        result[SURVIVAL] += round(0.4 * dodge_percent)
+        result[SURVIVAL] -= round(2 * float(scalar(passives, 'Bruise', '0')))
+        result[SURVIVAL] -= round(float(scalar(passives, 'Bleed', '0')))
+        battle_end = passives.get('StatusOnBattleEnd')
+        if isinstance(battle_end, dict):
+            result[MANA] += round(8 * float(scalar(battle_end, 'PermanentIntelligence', '0')))
         moves = (scalar(passives, 'ReplaceBasicMove'), scalar(passives, 'ReplaceBasicMove_Mutation'))
         if any(move in MOVEMENT_OVERRIDES for move in moves) or scalar(definition, 'override_move') in MOVEMENT_OVERRIDES:
             result[MOBILITY] += 5

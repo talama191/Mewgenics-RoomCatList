@@ -14,6 +14,7 @@ namespace {
 constexpr int kAdultAge = 2;
 constexpr std::size_t kPartySize = 4;
 constexpr std::size_t kProtectedMutationSlots = 6;
+constexpr int kProtectedMutationValue = 9;
 using CatIds = std::unordered_set<std::uint64_t>;
 
 struct Room {
@@ -107,38 +108,57 @@ public:
     }
 };
 
-int HeritableValue(const Trait& trait) {
-    const auto stats = TotalStats(trait.stat_delta);
-    const int effects = std::accumulate(trait.mechanics.begin(), trait.mechanics.end(), 0);
-    if (stats <= 0 && effects <= 0) return 0;
-    return std::max(0, 1 + 2 * static_cast<int>(stats) + effects);
+const int* Weights(PartyClass, std::size_t role);
+const MutationEffects& EffectWeights(PartyClass, std::size_t role);
+
+int HeritableValue(const Trait& trait, PartyClass target) {
+    static constexpr Stats general_stats{3, 3, 3, 3, 4, 2, 2};
+    static constexpr MutationEffects general_effects{2, 2, 2, 2, 2, 2};
+    const auto* role_stats = Weights(target, 0);
+    const auto& effects = target == PartyClass::Auto ? general_effects : EffectWeights(target, 0);
+    int points = 0;
+    for (std::size_t i = 0; i < trait.stat_delta.size(); ++i) {
+        const int weight = target == PartyClass::Auto ? general_stats[i] : 2 + role_stats[i];
+        points += weight * trait.stat_delta[i];
+    }
+    for (std::size_t i = 0; i < trait.mechanics.size(); ++i)
+        points += std::max(2, effects[i]) * trait.mechanics[i];
+    return points;
 }
 
 struct BreedingValue {
-    struct Slot { std::uint64_t key = 0; int value = 0; };
+    struct Slot { const Trait* trait = nullptr; int value = 0; };
     std::array<Slot, kNoMutationSlot> mutations{};
     double genes = 0, adjustment = 0;
     int trait_value = 0;
     std::size_t mutation_slots = 0;
 };
 
-BreedingValue ValueForBreeding(const Cat& cat) {
+BreedingValue ValueForBreeding(const Cat& cat, PartyClass target) {
     const auto& d = cat.details;
     BreedingValue value;
     value.genes = static_cast<double>(TotalStats(d.genetic));
     value.adjustment = (HasCatClass(d) ? 2.0 : 0.0) - 5.0 * d.diseases.size() - 4.0 * d.bad.size();
     if (d.inbreeding > 0) value.adjustment -= 14 * d.inbreeding;
-    std::array<bool, kNoMutationSlot> occupied{};
     for (const auto& trait : d.good) {
         if (trait.mutation_slot >= value.mutations.size()) continue;
-        occupied[trait.mutation_slot] = true;
         auto& slot = value.mutations[trait.mutation_slot];
-        const int strength = HeritableValue(trait);
-        if (strength > slot.value) slot = {trait.mutation_key, strength};
+        const int strength = HeritableValue(trait, target);
+        if (!slot.trait || strength > slot.value) slot = {&trait, strength};
     }
-    value.mutation_slots = std::count(occupied.begin(), occupied.end(), true);
-    for (const auto& slot : value.mutations) value.trait_value += slot.value;
+    for (const auto& slot : value.mutations) {
+        value.mutation_slots += slot.trait != nullptr;
+        value.trait_value += slot.value;
+    }
     return value;
+}
+
+double PairMutationValue(const BreedingValue::Slot& first, const BreedingValue::Slot& second) {
+    if (!first.trait || !second.trait) return first.value + second.value;
+    if (first.trait->mutation_key == second.trait->mutation_key) return 1.25 * first.value;
+    // A kitten has one version of this body part. Two different mutations
+    // give a choice between the versions and do not give both effects.
+    return 0.5 * (first.value + second.value);
 }
 
 std::pair<double, double> BreedingWeights(BreedingFocus focus) {
@@ -159,21 +179,42 @@ struct PairChoice {
     int mutation_slots = 0;
 };
 
+std::array<std::string, 2> PairMutationReasons(const PairChoice& pair, PartyClass target) {
+    struct Highlight { const Cat* parent = nullptr; const Trait* trait = nullptr; double points = 0; };
+    const auto first = ValueForBreeding(*pair.first, target);
+    const auto second = ValueForBreeding(*pair.second, target);
+    std::array<Highlight, 2> best{};
+    for (std::size_t i = 0; i < first.mutations.size(); ++i) {
+        const auto& a = first.mutations[i];
+        const auto& b = second.mutations[i];
+        const double points = PairMutationValue(a, b);
+        if (points <= best.back().points) continue;
+        best.back() = a.value >= b.value ? Highlight{pair.first, a.trait, points} : Highlight{pair.second, b.trait, points};
+        if (points > best.front().points) std::swap(best.front(), best.back());
+    }
+    std::array<std::string, 2> reasons;
+    for (std::size_t i = 0; i < best.size(); ++i) {
+        const auto& row = best[i];
+        if (row.trait) reasons[i] = row.parent->name + " · " + TraitName(*row.trait) + " · " + TraitEffect(*row.trait);
+    }
+    return reasons;
+}
+
 PairChoice BestPair(const std::vector<const Cat*>& home, const CatIds& reserved,
-                    const CatIds& box_eligible, int can_spare, FamilyTree& family, BreedingFocus focus) {
+                    const CatIds& box_eligible, int can_spare, FamilyTree& family, const RosterOptions& options) {
     struct Candidate { const Cat* cat; BreedingValue value; double score; bool box_eligible; };
     std::array<std::vector<Candidate>, 2> candidates;
     for (const auto* cat : home) {
         if (ProtectedCat(*cat) || !FertileCandidate(*cat) || reserved.count(cat->id)) continue;
-        const auto value = ValueForBreeding(*cat);
-        candidates[cat->details.sex].push_back({cat, value, BreedScore(value, focus), box_eligible.count(cat->id) != 0});
+        const auto value = ValueForBreeding(*cat, options.breeding_class);
+        candidates[cat->details.sex].push_back({cat, value, BreedScore(value, options.breeding), box_eligible.count(cat->id) != 0});
     }
     for (auto& group : candidates) {
         std::sort(group.begin(), group.end(), [](const Candidate& a, const Candidate& b) {
             return a.score == b.score ? a.cat->id < b.cat->id : a.score > b.score;
         });
     }
-    const auto [gene_weight, mutation_weight] = BreedingWeights(focus);
+    const auto [gene_weight, mutation_weight] = BreedingWeights(options.breeding);
     PairChoice pair;
     double best = -std::numeric_limits<double>::infinity();
     auto compare = [&](const Candidate& a, const Candidate& b) {
@@ -186,15 +227,9 @@ PairChoice BestPair(const std::vector<const Cat*>& home, const CatIds& reserved,
         double traits = 0;
         int slots = 0;
         for (std::size_t i = 0; i < a.value.mutations.size(); ++i) {
-            const auto& first = a.value.mutations[i];
-            const auto& second = b.value.mutations[i];
-            const int value = std::max(first.value, second.value);
-            if (!value) continue;
-            ++slots;
+            const double value = PairMutationValue(a.value.mutations[i], b.value.mutations[i]);
+            slots += value > 0;
             traits += value;
-            // Both parents carrying the same version reinforces this slot. Two
-            // different versions still compete to occupy one slot in a kitten.
-            if (first.value && second.value && first.key == second.key) traits += 0.3 * value;
         }
         const double score = gene_weight * genes + mutation_weight * traits + a.value.adjustment + b.value.adjustment
             + (a.cat->location_key == b.cat->location_key ? 1.0 : 0.0) - (relationship.incomplete ? 0.5 : 0.0);
@@ -404,7 +439,7 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
             double high = -std::numeric_limits<double>::infinity();
             for (const auto* cat : home) {
                 if (!FertileCandidate(*cat) || cat->details.sex != sex) continue;
-                const double score = BreedScore(ValueForBreeding(*cat), options.breeding);
+                const double score = BreedScore(ValueForBreeding(*cat, options.breeding_class), options.breeding);
                 if (score > high) { best = cat; high = score; }
             }
             if (best) keep.insert(best->id);
@@ -423,7 +458,7 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
     std::vector<AdultValue> ranked;
     ranked.reserve(home.size());
     for (const auto* cat : home) {
-        const auto value = ValueForBreeding(*cat);
+        const auto value = ValueForBreeding(*cat, options.breeding_class);
         int combat = 0;
         for (std::size_t role = 0; role < kPartySize; ++role)
             combat = std::max(combat, AdventureScore(*cat, options.classes[role], role));
@@ -443,10 +478,12 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
         if (row.breeding.mutation_slots >= kProtectedMutationSlots) keep.insert(row.cat->id);
     CatIds represented;
     for (const auto& row : ranked) if (keep.count(row.cat->id))
-        for (const auto& slot : row.breeding.mutations) if (slot.value >= 6) represented.insert(slot.key);
+        for (const auto& slot : row.breeding.mutations)
+            if (slot.value >= kProtectedMutationValue) represented.insert(slot.trait->mutation_key);
     for (const auto& row : ranked) if (!keep.count(row.cat->id)) {
         for (const auto& slot : row.breeding.mutations) {
-            if (slot.value >= 6 && represented.insert(slot.key).second) keep.insert(row.cat->id);
+            if (slot.value >= kProtectedMutationValue && represented.insert(slot.trait->mutation_key).second)
+                keep.insert(row.cat->id);
         }
     }
     std::size_t kept_adults = boxed.size() + std::count_if(home.begin(), home.end(), [&](const Cat* cat) {
@@ -595,8 +632,8 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
     const int maximum_pairs = rooms.size() >= 3 && (goal == RosterGoal::Rooms ? home.size() >= 8 :
         int(home.size()) - std::max(0, slots) >= 4) ? 2 : 1;
     for (int i = 0; i < maximum_pairs; ++i) {
-        auto pair = BestPair(home, reserved, eligible, spare, family, options.breeding);
-        if (!pair.first && i == 0) pair = BestPair(home, reserved, eligible, 2, family, options.breeding);
+        auto pair = BestPair(home, reserved, eligible, spare, family, options);
+        if (!pair.first && i == 0) pair = BestPair(home, reserved, eligible, 2, family, options);
         if (!pair.first) break;
         const auto room_index=BestRoom(rooms,*pair.first,pair.second,snapshot.population_comfort_valid,family);
         if(room_index==rooms.size()) break;
@@ -604,7 +641,8 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
         room.breeding = true;
         room.role = RoomRole::Breeding;
         plan.pairs.push_back({pair.first->id, pair.second->id, room.location->key,
-            pair.family.distance != 0, pair.family.incomplete, pair.mutation_slots});
+            pair.family.distance != 0, pair.family.incomplete, pair.mutation_slots,
+            PairMutationReasons(pair, options.breeding_class)});
         for (const auto* cat : {pair.first, pair.second}) {
             reserved.insert(cat->id);
             spare -= int(eligible.erase(cat->id));
@@ -628,7 +666,7 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
             for (const auto* cat:home) if (!reserved.count(cat->id) && !ProtectedCat(*cat) &&
                 cat->details.diseases.empty() && cat->details.bad.empty()) candidates.push_back(cat);
             auto score=[&](const Cat* cat){return room.role==RoomRole::Arena?RoleScore(*cat,PartyClass::Fighter,0):
-                BreedScore(ValueForBreeding(*cat), options.breeding);};
+                BreedScore(ValueForBreeding(*cat, options.breeding_class), options.breeding);};
             std::stable_sort(candidates.begin(),candidates.end(),[&](const Cat* a,const Cat* b){return score(a)>score(b);});
             if(room.role==RoomRole::Arena && room.residents==0) {
                 const auto first=std::find_if(candidates.begin(),candidates.end(),[&](const Cat* cat) {

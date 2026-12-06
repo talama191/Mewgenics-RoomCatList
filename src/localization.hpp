@@ -33,6 +33,8 @@ inline const auto& UiTextCatalog() {
         {"猫咪会根据各房间当前的家具属性分配。", "Cat assignments use the furniture currently placed in each room."},
         {"繁育目标", "Breeding focus"}, {"平衡繁育", "Balanced"},
         {"遗传属性优先", "Genetic stats"}, {"突变优先", "Mutations"},
+        {"突变适用职业", "Mutation target"}, {"任意职业", "Any class"},
+        {"配对优先突变", "Top mutations in this pair"},
         {"五代内未发现共同祖先", "No shared ancestor found within five generations"},
         {"未发现共同祖先，部分家谱缺失", "No shared ancestor found in the available records"},
         {"有远亲关系", "Distant relatives"}, {"%d 个可遗传突变部位", "%d useful mutation slots across the pair"},

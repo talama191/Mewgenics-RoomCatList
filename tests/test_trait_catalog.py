@@ -38,6 +38,7 @@ class TraitCatalogTests(unittest.TestCase):
         definitions = {(category, ident): (bad, effect) for category, ident, bad, effect, *_ in mutations}
         deltas = {(category, ident): delta for category, ident, bad, effect, delta, *_ in mutations}
         quality = {(category, ident): quality for category, ident, bad, effect, delta, quality, _ in mutations}
+        mechanics = {(category, ident): values for category, ident, bad, effect, delta, quality, values in mutations}
         self.assertTrue(quality['body', 300])
         self.assertFalse(quality['body', 303])
         self.assertTrue(quality['body', 314])
@@ -48,6 +49,9 @@ class TraitCatalogTests(unittest.TestCase):
         self.assertFalse(definitions['body', 303][0]) # Negative speed is not a birth defect.
         self.assertTrue(definitions['legs', 705][0])
         self.assertIn('神圣护盾 +1', definitions['ears', 340][1])
+        self.assertGreater(mechanics['ears', 751][2], mechanics['ears', 1500][2])  # 10% vs 2% dodge
+        self.assertGreater(mechanics['head', 759][5], 0)  # Extra starting turn
+        self.assertGreater(mechanics['head', 319][4], 0)  # Intelligence gained after battle
         rabies = next(d for d in diseases if d[0] == 'Rabies')
         self.assertEqual(rabies[1], '狂犬病')
         self.assertNotIn('[img:', rabies[2])

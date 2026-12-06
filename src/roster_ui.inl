@@ -43,6 +43,22 @@ void DrawBreedingFocus() {
         }
         ImGui::EndCombo();
     }
+    if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 40) ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
+    const auto label = [](PartyClass cls) {
+        return cls == PartyClass::Auto ? std::string(Tx("任意职业")) : ClassLabel(PartyClassName(cls));
+    };
+    auto& target = g_roster_options.breeding_class;
+    if (ui::BeginCombo(Tx("突变适用职业"), label(target).c_str(), ImGuiComboFlags_HeightLarge)) {
+        for (unsigned c = 0; c < static_cast<unsigned>(PartyClass::Count); ++c) {
+            const auto cls = static_cast<PartyClass>(c);
+            if (ImGui::Selectable(label(cls).c_str(), cls == target)) {
+                target = cls;
+                g_roster_requested = g_roster_goal;
+            }
+        }
+        ImGui::EndCombo();
+    }
 }
 
 void ScrollRosterDetails() {
@@ -202,6 +218,11 @@ void DrawRosterPlanner() {
                 ImGui::Indent();
                 ImGui::TextDisabled("%s", family);
                 if (pair.mutation_slots) ImGui::TextDisabled(Tx("%d 个可遗传突变部位"), pair.mutation_slots);
+                if (!pair.mutation_reasons.front().empty()) {
+                    ImGui::TextDisabled("%s", Tx("配对优先突变"));
+                    for (const auto& reason : pair.mutation_reasons)
+                        if (!reason.empty()) ImGui::TextWrapped("%s", reason.c_str());
+                }
                 ImGui::Unindent();
             }
             ImGui::Spacing();

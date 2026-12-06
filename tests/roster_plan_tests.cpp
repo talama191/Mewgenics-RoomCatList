@@ -110,6 +110,40 @@ void TestMutationPriorities() {
     assert(std::string(RoomRoleMarker(RoomRole::Arena)) != PartyRoleMarker(PartyClass::Fighter, 0));
 }
 
+void TestBreedingEffectRanking() {
+    auto house = House();
+    house.cats = {MakeCat(1, 0, 6), MakeCat(2, 1, 6), MakeCat(3, 1, 6)};
+    Trait extra_turn;
+    bool bad = false;
+    assert(LookupMutation((std::uint64_t{759} << 32) | 1, extra_turn, bad) && !bad);
+    house.cats[1].details.good = {Mutation(0, 300, 2), Mutation(2, 301, 3), Mutation(3, 302, 1)};
+    house.cats[2].details.good = {extra_turn};
+    const auto ranked = PlanRoster(house, RosterGoal::Rooms);
+    assert(ranked.pairs[0].second == 3 && ranked.pairs[0].mutation_slots == 1);
+    assert(ranked.pairs[0].mutation_reasons[0].find("extra turn") != std::string::npos);
+
+    house.cats[0].details.good = {extra_turn};
+    house.cats[1].details.good = {Mutation(1, 300, 2), Mutation(2, 301, 3)};
+    house.cats[2].details.good.clear();
+    assert(PlanRoster(house, RosterGoal::Rooms).pairs[0].second == 3);
+    house.cats[1].details.good[0] = extra_turn;
+    const auto shared = PlanRoster(house, RosterGoal::Rooms);
+    assert(shared.pairs[0].second == 2 && shared.pairs[0].mutation_slots == 2);
+
+    house.cats[0].details.good.clear();
+    auto mana = Mutation(0, 481);
+    mana.mechanics[Mana] = 5;
+    auto dodge = Mutation(1, 482);
+    dodge.mechanics[Survival] = 5;
+    house.cats[1].details.good = {mana};
+    house.cats[2].details.good = {dodge};
+    RosterOptions options;
+    options.breeding_class = PartyClass::Mage;
+    assert(PlanRoster(house, RosterGoal::Rooms, {}, options).pairs[0].second == 2);
+    options.breeding_class = PartyClass::Tank;
+    assert(PlanRoster(house, RosterGoal::Rooms, {}, options).pairs[0].second == 3);
+}
+
 std::vector<NpcChoice> DonationChoices(const RoomSnapshot&, const Cat& cat) {
     return {{2, "Tink", cat.id != 10}, {3, "Frank", cat.id != 10}, {5, "Tracy", cat.id == 8},
             {7, "Steven", true}, {8, "Discard", true}};
@@ -161,6 +195,7 @@ bool Mark(const RoomSnapshot&, const Cat& cat, const std::string&, std::string&)
 int main() {
     TestArchivedRelatives();
     TestMutationPriorities();
+    TestBreedingEffectRanking();
     TestDonationSuggestions();
     auto house = House();
     house.cats = {MakeCat(1, 0, 7), MakeCat(2, 1, 7), MakeCat(3, 1, 6),

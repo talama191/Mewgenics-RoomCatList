@@ -14,6 +14,7 @@ struct RosterOptions {
     std::array<PartyClass, 4> classes{};
     bool mark = false;
     BreedingFocus breeding = BreedingFocus::Balanced;
+    PartyClass breeding_class = PartyClass::Auto;
 };
 
 const char* PartyClassName(PartyClass);
@@ -29,6 +30,7 @@ struct BreedingPair {
     std::string room;
     bool distant_relatives = false, incomplete_family = false;
     int mutation_slots = 0;
+    std::array<std::string, 2> mutation_reasons;
 };
 
 struct RosterPlan {
