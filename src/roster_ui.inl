@@ -89,7 +89,7 @@ void DrawDonations() {
         }
         ImGui::EndCombo();
     }
-    ImGui::TextWrapped("%s", Tx("推荐可腾出的成年猫，并优先推荐接收条件较少满足的NPC。"));
+    ImGui::TextWrapped("%s", Tx("已保留繁育猫、出征猫和突变丰富的猫。可在猫咪列表选择投送。"));
     if (!g_roster_plan) return;
     if (!g_roster_plan->message.empty()) ImGui::TextWrapped("%s", g_roster_plan->message.c_str());
     if (g_roster_plan->donations.empty()) return;
@@ -109,7 +109,7 @@ void DrawDonations() {
             } else {
                 const bool has_preferred = std::find(donation.recipients.begin(), donation.recipients.end(), g_donation_preferred) != donation.recipients.end();
                 const int first = has_preferred ? g_donation_preferred : donation.recipients.front();
-                ImGui::TextWrapped("%s%s", Tx("送至 "), DonationRecipientLabel(first).c_str());
+                ImGui::TextWrapped("%s  ·  %s", Tx("建议接收者"), DonationRecipientLabel(first).c_str());
                 if (donation.recipients.size() > 1) {
                     std::string alternatives;
                     for (const int npc : donation.recipients) if (npc != first) {
@@ -165,7 +165,7 @@ void DrawRosterPlanner() {
     };
     if (!plan.message.empty()) ImGui::TextWrapped("%s", plan.message.c_str());
     if (plan.close_room_pairs)
-        ImGui::TextColored(ui::Warning(), Tx("仍有 %zu 对近亲同住，可腾出房间后重新规划。"), plan.close_room_pairs);
+        ImGui::TextColored(ui::Warning(), Tx("仍有 %zu 对近亲同住，见下方房间名单。"), plan.close_room_pairs);
     if (g_roster_submitted) {
         ImGui::Text(Tx("Applied %zu of %zu changes"), status.completed, status.total);
         if (!status.message.empty()) ImGui::TextWrapped("%s", status.message.c_str());
@@ -173,7 +173,9 @@ void DrawRosterPlanner() {
         ImGui::TextDisabled("%s", Tx("猫咪已在合适的位置。"));
     } else if ((!moves.empty() || !marks.empty()) && g_roster_feedback.empty()) {
         ImGui::BeginDisabled(busy||g_roster_requested.has_value());
-        if (ui::Button(plan.goal == RosterGoal::Rooms ? Tx("应用房间安排") : Tx("将队伍放进出征箱")))
+        const char* label = moves.empty() ? Tx("应用图标") :
+            plan.goal == RosterGoal::Rooms ? Tx("应用房间安排") : Tx("将队伍放进出征箱");
+        if (ui::Button(label))
             g_roster_apply_requested = true;
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -220,6 +222,12 @@ void DrawRosterPlanner() {
         if (plan.goal==RosterGoal::Rooms) for(const auto& room:plan.rooms) {
             ImGui::Spacing();
             ImGui::Text("%s  ·  %s",RoomLabel(room.room.substr(5)).c_str(),RoomRoleName(room.role));
+            for (const auto& relatives : room.close_relatives) {
+                const auto* first = RosterCat(relatives[0]);
+                const auto* second = RosterCat(relatives[1]);
+                if (first && second) ImGui::TextColored(ui::Warning(), Tx("同住近亲：%s 与 %s"),
+                                                        first->name.c_str(), second->name.c_str());
+            }
             for(auto id:room.cats) if(const auto* cat=RosterCat(id)) ImGui::BulletText("%s",name_with_icon(*cat).c_str());
         }
     }

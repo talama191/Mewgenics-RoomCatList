@@ -13,6 +13,7 @@ namespace roomcats {
 namespace {
 constexpr int kAdultAge = 2;
 constexpr std::size_t kPartySize = 4;
+constexpr std::size_t kProtectedMutationSlots = 6;
 using CatIds = std::unordered_set<std::uint64_t>;
 
 struct Room {
@@ -118,6 +119,7 @@ struct BreedingValue {
     std::array<Slot, kNoMutationSlot> mutations{};
     double genes = 0, adjustment = 0;
     int trait_value = 0;
+    std::size_t mutation_slots = 0;
 };
 
 BreedingValue ValueForBreeding(const Cat& cat) {
@@ -126,12 +128,15 @@ BreedingValue ValueForBreeding(const Cat& cat) {
     value.genes = static_cast<double>(TotalStats(d.genetic));
     value.adjustment = (HasCatClass(d) ? 2.0 : 0.0) - 5.0 * d.diseases.size() - 4.0 * d.bad.size();
     if (d.inbreeding > 0) value.adjustment -= 14 * d.inbreeding;
+    std::array<bool, kNoMutationSlot> occupied{};
     for (const auto& trait : d.good) {
         if (trait.mutation_slot >= value.mutations.size()) continue;
+        occupied[trait.mutation_slot] = true;
         auto& slot = value.mutations[trait.mutation_slot];
         const int strength = HeritableValue(trait);
         if (strength > slot.value) slot = {trait.mutation_key, strength};
     }
+    value.mutation_slots = std::count(occupied.begin(), occupied.end(), true);
     for (const auto& slot : value.mutations) value.trait_value += slot.value;
     return value;
 }
@@ -434,12 +439,8 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
         });
         if (best != ranked.end()) keep.insert(best->cat->id);
     }
-    const auto best_mutation_carrier = std::max_element(ranked.begin(), ranked.end(), [&](const auto& a, const auto& b) {
-        return std::pair{a.breeding.trait_value, keep.count(a.cat->id)} <
-            std::pair{b.breeding.trait_value, keep.count(b.cat->id)};
-    });
-    if (best_mutation_carrier != ranked.end() && best_mutation_carrier->breeding.trait_value >= 12)
-        keep.insert(best_mutation_carrier->cat->id);
+    for (const auto& row : ranked)
+        if (row.breeding.mutation_slots >= kProtectedMutationSlots) keep.insert(row.cat->id);
     CatIds represented;
     for (const auto& row : ranked) if (keep.count(row.cat->id))
         for (const auto& slot : row.breeding.mutations) if (slot.value >= 6) represented.insert(slot.key);
@@ -477,6 +478,9 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
         std::sort(suggestion.recipients.begin(), suggestion.recipients.end(), [&](int a, int b) {
             return std::pair{recipients[a], priority[a]} < std::pair{recipients[b], priority[b]};
         });
+    std::stable_partition(plan.donations.begin(), plan.donations.end(), [](const auto& suggestion) {
+        return !suggestion.recipients.empty();
+    });
     if (plan.donations.empty()) plan.message = Tx("当前没有建议捐赠的猫咪。");
 }
 }
@@ -650,11 +654,15 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
             if(room_index<rooms.size()) assign(*cat,rooms[room_index]);
         }
         for (auto& room:rooms) {
-            for (auto cat = room.cats.begin(); cat != room.cats.end(); ++cat) {
-                for (auto other = std::next(cat); other != room.cats.end(); ++other)
-                    plan.close_room_pairs += family.CloseMatingRisk(*cat, *other);
+            RosterPlan::RoomAssignment assignment{room.location->key, room.role, std::move(room.cats)};
+            for (auto cat = assignment.cats.begin(); cat != assignment.cats.end(); ++cat) {
+                for (auto other = std::next(cat); other != assignment.cats.end(); ++other) {
+                    if (!family.CloseMatingRisk(*cat, *other)) continue;
+                    ++plan.close_room_pairs;
+                    if (assignment.close_relatives.size() < 5) assignment.close_relatives.push_back({*cat, *other});
+                }
             }
-            plan.rooms.push_back({room.location->key,room.role,std::move(room.cats)});
+            plan.rooms.push_back(std::move(assignment));
         }
         if (plan.pairs.empty())
             plan.message = Tx("暂无合适的繁育配对。等幼猫长大，或收养无近亲关系的成年流浪猫。");

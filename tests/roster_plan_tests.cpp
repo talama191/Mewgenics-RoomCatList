@@ -60,7 +60,9 @@ void TestArchivedRelatives() {
     assert(!plan.pairs[0].distant_relatives && plan.pairs[0].incomplete_family);
     assert(plan.close_room_pairs == 0);
     house.locations.resize(1);
-    assert(PlanRoster(house, RosterGoal::Rooms).close_room_pairs == 1);
+    const auto constrained = PlanRoster(house, RosterGoal::Rooms);
+    assert(constrained.close_room_pairs == 1);
+    assert((constrained.rooms[0].close_relatives == std::vector<std::array<std::uint64_t, 2>>{{1, 2}}));
 
     house.cats.pop_back();
     assert(PlanRoster(house, RosterGoal::Rooms).pairs.empty());
@@ -116,7 +118,7 @@ std::vector<NpcChoice> DonationChoices(const RoomSnapshot&, const Cat& cat) {
 void TestDonationSuggestions() {
     auto house = House();
     std::unordered_set<std::uint64_t> eligible;
-    for (std::uint64_t id = 1; id <= 12; ++id) {
+    for (std::uint64_t id = 1; id <= 13; ++id) {
         house.cats.push_back(MakeCat(id, id == 1 ? 0 : id == 2 ? 1 : 2, id <= 2 ? 7 : 4));
         if (id >= 3 && id <= 6) house.cats.back().details.real.fill(10);
         eligible.insert(id);
@@ -127,6 +129,9 @@ void TestDonationSuggestions() {
     house.cats[7].details.bad = {Mutation(1, 700)};
     house.cats[10].details.marker = "appeal";
     house.cats[11].details.age = 1;
+    house.cats[12].details.real.fill(2);
+    house.cats[12].details.diseases = {Mutation(kNoMutationSlot, 10)};
+    for (unsigned slot = 0; slot < 6; ++slot) house.cats[12].details.good.push_back(Mutation(slot, 400+slot, 5));
     ConfigureCatActions(DonationChoices, nullptr);
     const auto plan = PlanRoster(house, RosterGoal::Donations, eligible);
     assert(plan.moves.empty() && plan.marks.empty() && !HasPendingCatAction());
@@ -135,6 +140,7 @@ void TestDonationSuggestions() {
     assert(plan.donations.front().reason.find("birth defect") != std::string::npos);
     const auto waiting = std::find_if(plan.donations.begin(), plan.donations.end(), [](const auto& d) { return d.cat == 10; });
     assert(waiting != plan.donations.end() && waiting->recipients.empty());
+    assert(std::none_of(plan.donations.begin(), plan.donations.end(), [](const auto& d) { return d.cat == 13; }));
     house.cats.resize(6);
     assert(PlanRoster(house, RosterGoal::Donations, eligible).donations.empty());
     ConfigureCatActions(nullptr, nullptr);

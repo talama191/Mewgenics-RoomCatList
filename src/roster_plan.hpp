@@ -37,7 +37,12 @@ struct RosterPlan {
     std::array<std::uint64_t, 4> party{}; // Frontline, physical damage, caster, support.
     std::vector<CatTransfer> moves;
     std::vector<CatMarkerChange> marks;
-    struct RoomAssignment { std::string room; RoomRole role; std::vector<std::uint64_t> cats; };
+    struct RoomAssignment {
+        std::string room;
+        RoomRole role;
+        std::vector<std::uint64_t> cats;
+        std::vector<std::array<std::uint64_t, 2>> close_relatives;
+    };
     std::vector<RoomAssignment> rooms;
     std::size_t close_room_pairs = 0;
     struct Donation {
