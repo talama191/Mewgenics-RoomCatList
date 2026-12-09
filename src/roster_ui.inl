@@ -77,12 +77,30 @@ std::string DonationRecipientLabel(int npc) {
     return std::string(roomcats::NpcLabel(npc)) + " · " + roomcats::DonationGoalName(npc);
 }
 
+// A plan can list one cat several times (in a pair, in its room, in the party), and every visible item needs
+// its own ID. The nth listing of a cat in a frame gets the nth ID, so hovering or clicking any of them works.
+int CatLinkOccurrence(std::uint64_t cat) {
+    static const ImGuiContext* context = nullptr;
+    static int frame = -1;
+    static std::vector<std::pair<std::uint64_t, int>> seen;
+    if (context != ImGui::GetCurrentContext() || frame != ImGui::GetFrameCount()) {
+        context = ImGui::GetCurrentContext();
+        frame = ImGui::GetFrameCount();
+        seen.clear();
+    }
+    for (auto& entry : seen) if (entry.first == cat) return entry.second++;
+    seen.push_back({cat, 1});
+    return 0;
+}
+
 // A cat's name that previews it in the card pane when clicked.
 void DrawCatLink(const roomcats::Cat& cat, const std::string& label) {
     ImGui::PushID(reinterpret_cast<void*>(static_cast<std::uintptr_t>(cat.id)));
+    ImGui::PushID(CatLinkOccurrence(cat.id));
     const auto pos = ImGui::GetCursorScreenPos();
     const float width = ImGui::GetContentRegionAvail().x;
     if (ImGui::Selectable("##Cat", g_selected_cat == cat.id)) SelectCat(cat.id);
+    ImGui::PopID();
     ImGui::PopID();
     const auto tier = BestTier(cat);
     float right = pos.x + width;
