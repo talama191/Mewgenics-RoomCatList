@@ -417,7 +417,7 @@ bool Initialize(HDC dc) {
         MessageBoxA(g_window,"RoomCatList could not initialize its sidebar. Check that all Mod files are from the same version and Mewjector API v3 is installed.","RoomCatList could not start",MB_OK|MB_ICONINFORMATION);
     }
     if(native_started) ConnectFurniturePlanner();
-    Log(std::string("RoomCatList 0.16.3 ready; native sidebar/input startup=") + (native_started ? "yes" : "no") + "; complete bottom rows and reachable destination selectors at all text sizes.");
+    Log(std::string("RoomCatList 0.17.0 ready; native sidebar/input startup=") + (native_started ? "yes" : "no") + "; cat card with donation preview, mutation tiers and the game's own cat art.");
     return native_started;
 }
 
