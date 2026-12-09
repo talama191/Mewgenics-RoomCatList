@@ -438,7 +438,7 @@ void HandleRosterRequests() {
         g_roster_plan = PlanRoster(source, *request, box_eligible,g_roster_options);
         g_roster_team=0;
         g_roster_source = std::move(source);
-        g_roster_feedback.clear();
+        if (*request != RosterGoal::Donations) g_roster_feedback.clear();
         g_roster_submitted = false;
         Log(std::string("Roster preview: ") + (*request == RosterGoal::Rooms ? "rooms" :
             *request == RosterGoal::Adventure ? "adventure" : "donations") +
@@ -530,9 +530,7 @@ void DrawListBeforeCursor() {
             }
             roomcats::CatActionResult action_result;
             if (!roomcats::NewbornBatchActive() && roomcats::TakeCatActionResult(action_result)) {
-                g_move_feedback = action_result.message;
-                if (action_result.hide_list) g_open = false;
-                g_font_scan_pending = true;
+                ApplyCatActionResult(action_result);
                 g_last_poll = 0;
                 Log("Cat action: id=" + std::to_string(action_result.cat) + "; success=" + (action_result.success ? "yes" : "no") + "; " + action_result.message);
             }

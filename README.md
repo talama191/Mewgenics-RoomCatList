@@ -28,8 +28,10 @@ planner suggests waiting for kittens, breeding, or recruiting strays.
 
 **Donations** shows spare adults, why they are suggested, and the NPCs who
 currently accept each one. It reserves breeders, a team, high genetic stats,
-and valuable mutation carriers. Select a preferred NPC for their rewards.
-You can send individual cats through **Cat List** after reviewing the list.
+and valuable mutation carriers. Select a cat's name to view its in-game
+details. Select **Donate…** to choose and confirm a recipient. The dialog
+starts with your **Preferred NPC** when eligible, and the suggestions refresh
+after the donation finishes.
 
 If House Planner is installed, the same panel includes a **Furniture** tab.
 Use **LB/RB** to change tabs, the left stick and **A** to select, the right

@@ -7,6 +7,8 @@ namespace {
 roomcats::GamepadRouter pad;
 int actions=0, moves=0, game_clicks=0, last_target=-1;
 roomcats::CatActionKind last_kind{};
+std::uint64_t last_cat=0;
+bool preferred_accepts=true;
 int furniture_reads=0;
 
 int FurnitureState(HpUiState* state) {
@@ -34,10 +36,12 @@ int RequestFurniture(HpUiAction,unsigned,int,std::uint64_t) { return 1; }
 const HpUiApi furniture_api{sizeof(HpUiApi),HOUSE_TOOLS_UI_VERSION,nullptr,FurnitureState,
     FurnitureProfile,FurnitureRoom,FurniturePieces,RequestFurniture};
 std::vector<roomcats::NpcChoice> Choices(const roomcats::RoomSnapshot&,const roomcats::Cat&) {
-    return {{0,"NPC",true,""},{1,"Disabled NPC",false,"Not accepted"},{8,"Discard",true,""}};
+    return {{0,"NPC",true,""},{1,"Disabled NPC",false,"Not accepted"},{8,"Discard",true,""},
+        {2,"Preferred NPC",preferred_accepts,""}};
 }
-roomcats::CatActionStatus Action(const roomcats::RoomSnapshot&,roomcats::CatAction& a,std::string&) {
-    ++actions; last_kind=a.kind; last_target=a.npc; return roomcats::CatActionStatus::Complete;
+roomcats::CatActionStatus Action(const roomcats::RoomSnapshot&,roomcats::CatAction& a,std::string& message) {
+    message="Test action complete";
+    ++actions; last_kind=a.kind; last_target=a.npc; last_cat=a.cat; return roomcats::CatActionStatus::Complete;
 }
 bool CanMove(const roomcats::RoomSnapshot&,const roomcats::Cat&,const roomcats::CatLocation&,std::string&) { return true; }
 bool MoveCat(const roomcats::RoomSnapshot&,const roomcats::Cat&,const roomcats::CatLocation&,std::string&) { ++moves; return true; }
@@ -162,8 +166,43 @@ int main() {
     Shoulder(10); CHECK(g_house_tab==HouseTab::Rooms && g_roster_requested==RosterGoal::Rooms);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Adventure && g_roster_requested==RosterGoal::Adventure);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Donations && g_roster_requested==RosterGoal::Donations);
+
+    // A suggestion can be in a different room from the focused Cat List.
+    g_roster_source=g_snapshot;
+    g_snapshot.cats.erase(g_snapshot.cats.begin());
+    g_roster_plan.emplace();
+    g_roster_plan->donations={{1,"Spare adult",{0,2}}};
+    g_roster_requested.reset();
+    g_donation_preferred=2;
+    Frame(3);
+    ImGuiWindow* donation_rows=nullptr;
+    for(auto* window:GImGui->Windows) if(std::strstr(window->Name,"##DonationDetails")) donation_rows=window;
+    CHECK(donation_rows);
+    const auto donation_row_y=[&] { return donation_rows->WorkRect.Min.y+ImGui::GetFrameHeight()*.5f; };
+    Move(donation_rows->WorkRect.Min.x+30,donation_row_y()); Frame(2); Click();
+    CHECK(HasPendingCatAction());
+    ProcessCatAction(g_roster_source,300);
+    CHECK(TakeCatActionResult(result) && result.success && last_kind==CatActionKind::Inspect && last_cat==1);
+
+    const auto open_donation=[&] { Move(donation_rows->WorkRect.Max.x-22,donation_row_y()); Frame(2); Click(); };
+    open_donation(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
+    Back(); CHECK(!g_mouse.PopupOpen() && !HasPendingCatAction() && g_house_tab==HouseTab::Donations);
+    open_donation(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
+    const auto confirm=[&] {
+        auto* dialog=GImGui->OpenPopupStack.back().Window;
+        Move(dialog->WorkRect.Min.x+30,dialog->DC.CursorMaxPos.y-ImGui::GetFrameHeight()*.5f);
+        Frame(2); Click();
+    };
+    preferred_accepts=false;
+    Frame(2); confirm(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
+    preferred_accepts=true;
+    Frame(2); confirm(); CHECK(HasPendingCatAction() && !g_mouse.PopupOpen());
+    ProcessCatAction(g_roster_source,400);
+    CHECK(TakeCatActionResult(result) && result.success && last_kind==CatActionKind::Donate && last_cat==1 && last_target==2);
+    ApplyCatActionResult(result);
+    CHECK(g_roster_requested==RosterGoal::Donations && g_roster_feedback==result.message && game_clicks==1);
     Shoulder(10); CHECK(g_house_tab==HouseTab::Furniture);
     Back(); CHECK(g_house_tab==HouseTab::Cats);
     ConfigureCatActions(nullptr,nullptr); ConfigureCatMoves(nullptr,nullptr); roomcats::ui::Reset(); ImGui::DestroyContext();
-    std::cout << "Gamepad UI passed: pointer actions, dropdown dismissal, scrolling, House resume, all five tabs, furniture results and HUD clearance.\n";
+    std::cout << "Gamepad UI passed: pointer actions, dropdown dismissal, scrolling, House resume, all five tabs, furniture results, and donation inspection, confirmation, eligibility and refresh.\n";
 }

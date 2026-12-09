@@ -1,6 +1,20 @@
 // Pure list layout and interactions. No native hooks, device access, or file I/O.
 namespace {
 void DrawCompactValue(const std::string& value);
+
+void ApplyCatActionResult(const roomcats::CatActionResult& result) {
+    g_move_feedback = result.message;
+    if (result.hide_list) g_open = false;
+    if (g_house_tab == HouseTab::Donations) {
+        g_roster_feedback = result.message;
+        if (result.completed && g_donation_pending_cat && result.cat == g_donation_pending_cat) {
+            g_donation_pending_cat = 0;
+            g_roster_requested = roomcats::RosterGoal::Donations;
+        }
+    }
+    g_font_scan_pending = true;
+}
+
 void ApplyRoomSnapshot(roomcats::RoomSnapshot next, bool force, double read_ms) {
     g_screening_choices.Observe(next);
     const auto old_scene = g_snapshot.scene;

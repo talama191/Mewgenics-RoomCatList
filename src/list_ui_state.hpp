@@ -60,6 +60,8 @@ roomcats::RosterOptions g_roster_options{{},true};
 roomcats::RosterGoal g_roster_goal=roomcats::RosterGoal::Rooms;
 std::size_t g_roster_team=0;
 int g_donation_preferred=-1;
+int g_donation_recipient = -1;
+std::uint64_t g_donation_pending_cat = 0;
 roomcats::RoomSnapshot g_roster_source;
 std::string g_roster_feedback;
 void CloseRoster() {
@@ -68,6 +70,7 @@ void CloseRoster() {
     g_roster_plan.reset();
     g_roster_goal=roomcats::RosterGoal::Rooms;
     g_roster_team=0;
+    g_donation_pending_cat = 0;
     g_roster_source = {};
     g_roster_feedback.clear();
 }

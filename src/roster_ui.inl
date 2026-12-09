@@ -88,8 +88,57 @@ std::string DonationRecipientLabel(int npc) {
     return std::string(roomcats::NpcLabel(npc)) + " · " + roomcats::DonationGoalName(npc);
 }
 
+constexpr char kDonationDialogTitle[] = "捐赠猫咪###ConfirmRosterDonation";
+
+void DrawDonationDialog(const roomcats::Cat& cat, const roomcats::RosterPlan::Donation& donation, bool busy) {
+    using namespace roomcats;
+    const auto* title = Tx(kDonationDialogTitle);
+    if (!ImGui::IsPopupOpen(title)) return;
+    const auto display = ImGui::GetIO().DisplaySize;
+    const float width = std::min(440.0f * ListFontScale(), display.x - 32.0f);
+    ImGui::SetNextWindowSizeConstraints({width, 0}, {width, display.y - 32.0f});
+    ImGui::SetNextWindowPos({display.x * .5f, display.y * .5f}, ImGuiCond_Appearing, {.5f, .5f});
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
+    ApplyListFontScale();
+    ui::WindowPaper(false, false, Tx("捐赠猫咪"));
+    ImGui::TextWrapped(Tx("将 %s 送给哪位 NPC？"), cat.name.c_str());
+    const auto choices = CatNpcChoices(g_roster_source, cat.id);
+    bool selected_available = false;
+    for (int npc : donation.recipients) {
+        const auto choice = std::find_if(choices.begin(), choices.end(), [npc](const NpcChoice& entry) { return entry.npc == npc; });
+        const bool available = choice != choices.end() && choice->enabled;
+        ImGui::PushID(npc);
+        ImGui::BeginDisabled(busy || !available);
+        if (ImGui::RadioButton(DonationRecipientLabel(npc).c_str(), g_donation_recipient == npc))
+            g_donation_recipient = npc;
+        if (choice != choices.end() && !choice->reason.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", choice->reason.c_str());
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        if (g_donation_recipient == npc) selected_available = available;
+    }
+    if (!selected_available) ImGui::TextWrapped("%s", Tx("所选NPC当前无法接收此猫。"));
+    ImGui::BeginDisabled(busy || !selected_available);
+    if (ui::Button(Tx("确认捐赠"))) {
+        if (QueueCatAction(g_roster_source, cat.id, CatActionKind::Donate, g_donation_recipient)) {
+            g_donation_pending_cat = cat.id;
+            g_roster_feedback = Tx("正在移送…");
+        } else {
+            g_roster_feedback = Tx("猫咪或接收者已变化，正在刷新建议。");
+            g_roster_requested = RosterGoal::Donations;
+        }
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ui::Button(Tx("取消"))) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void DrawDonations() {
     using namespace roomcats;
+    const bool busy = NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction();
+    ImGui::BeginDisabled(busy);
     if (ui::Button(Tx("刷新捐赠建议"))) g_roster_requested = RosterGoal::Donations;
     std::array<bool, 7> recipients{};
     if (g_roster_plan) for (const auto& donation : g_roster_plan->donations)
@@ -105,7 +154,9 @@ void DrawDonations() {
         }
         ImGui::EndCombo();
     }
-    ImGui::TextWrapped("%s", Tx("已保留繁育猫、出征猫和突变丰富的猫。可在猫咪列表选择投送。"));
+    ImGui::EndDisabled();
+    ImGui::TextWrapped("%s", Tx("已保留繁育猫、出征猫和突变丰富的猫。"));
+    if (!g_roster_feedback.empty()) ImGui::TextWrapped("%s", g_roster_feedback.c_str());
     if (!g_roster_plan) return;
     if (!g_roster_plan->message.empty()) ImGui::TextWrapped("%s", g_roster_plan->message.c_str());
     if (g_roster_plan->donations.empty()) return;
@@ -115,16 +166,38 @@ void DrawDonations() {
         for (const auto& donation : g_roster_plan->donations) {
             const auto* cat = RosterCat(donation.cat);
             if (!cat) continue;
+            ImGui::PushID(reinterpret_cast<void*>(static_cast<std::uintptr_t>(cat->id)));
+            const auto preferred_npc = std::find(donation.recipients.begin(), donation.recipients.end(), g_donation_preferred);
+            const auto recommended = preferred_npc == donation.recipients.end() ? donation.recipients.begin() : preferred_npc;
+            const int first = recommended == donation.recipients.end() ? -1 : *recommended;
+            const bool disabled = busy || g_roster_requested.has_value();
             const auto name = MarkerGlyph(cat->details.marker) + cat->name;
-            ImGui::TextUnformatted(name.c_str());
-            ImGui::SameLine();
+            const auto* donate_label = Tx("捐赠…");
+            const auto& style = ImGui::GetStyle();
+            const float donate_width = ImGui::CalcTextSize(donate_label).x + style.FramePadding.x * 2;
+            const float name_width = ImGui::GetContentRegionAvail().x - (first >= 0 ? donate_width + style.ItemSpacing.x : 0);
+            const auto pos = ImGui::GetCursorScreenPos();
+            ImGui::BeginDisabled(disabled);
+            if (ImGui::Selectable("##InspectDonationCat", false, 0, {name_width, ImGui::GetFrameHeight()}) &&
+                !QueueCatAction(g_roster_source, cat->id, CatActionKind::Inspect))
+                g_roster_feedback = Tx("场景或猫咪已变化，操作已取消");
+            ImGui::RenderTextClipped({pos.x, pos.y + style.FramePadding.y}, {pos.x + name_width, pos.y + ImGui::GetFrameHeight()},
+                                    name.c_str(), name.c_str() + name.size(), nullptr);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%s", cat->name.c_str(), Tx("点击打开猫咪界面"));
+            if (first >= 0) {
+                ImGui::SameLine();
+                if (ui::Button(donate_label)) {
+                    g_donation_recipient = first;
+                    ImGui::OpenPopup(Tx(kDonationDialogTitle));
+                }
+            }
+            ImGui::EndDisabled();
+            if (first >= 0) DrawDonationDialog(*cat, donation, disabled);
             ImGui::TextDisabled(Tx("遗传总计 %lld · 良性突变 %zu"), TotalStats(cat->details.genetic), cat->details.good.size());
             ImGui::TextWrapped("%s", donation.reason.c_str());
-            if (donation.recipients.empty()) {
+            if (first < 0) {
                 ImGui::TextWrapped("%s", Tx("暂时保留，当前没有可接收的NPC。"));
             } else {
-                const bool has_preferred = std::find(donation.recipients.begin(), donation.recipients.end(), g_donation_preferred) != donation.recipients.end();
-                const int first = has_preferred ? g_donation_preferred : donation.recipients.front();
                 ImGui::TextWrapped("%s  ·  %s", Tx("建议接收者"), DonationRecipientLabel(first).c_str());
                 if (donation.recipients.size() > 1) {
                     std::string alternatives;
@@ -136,6 +209,7 @@ void DrawDonations() {
                 }
             }
             ImGui::Separator();
+            ImGui::PopID();
         }
     }
     ImGui::EndChild();
