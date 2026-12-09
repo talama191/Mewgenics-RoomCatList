@@ -14,8 +14,46 @@ namespace {
 constexpr int kAdultAge = 2;
 constexpr std::size_t kPartySize = 4;
 constexpr std::size_t kProtectedMutationSlots = 6;
-constexpr int kProtectedMutationValue = 9;
+constexpr int kProtectedMutationValue = 12;
+constexpr int kDuplicateWorth = 6; // A cat is spare when every mutation this good that it has is already on a better cat.
 using CatIds = std::unordered_set<std::uint64_t>;
+
+// Share of a mutation's worth that is left when this many better cats already carry it.
+constexpr double kRedundancy[]{1.0, 0.75, 0.5, 0.35, 0.25};
+double RedundancyFactor(int better) {
+    return kRedundancy[std::min<std::size_t>(std::max(0, better), std::size(kRedundancy) - 1)];
+}
+
+// Who carries each mutation, best cat first. "Better" is the breeding score of the whole cat.
+class MutationLedger {
+    struct Carrier { double score; std::uint64_t cat; };
+    std::unordered_map<std::uint64_t, std::vector<Carrier>> carriers_;
+public:
+    void Add(std::uint64_t key, std::uint64_t cat, double score) { carriers_[key].push_back({score, cat}); }
+    void Sort() {
+        for (auto& entry : carriers_)
+            std::sort(entry.second.begin(), entry.second.end(), [](const Carrier& a, const Carrier& b) {
+                return a.score == b.score ? a.cat < b.cat : a.score > b.score;
+            });
+    }
+    int Better(std::uint64_t key, std::uint64_t cat, double score) const {
+        const auto found = carriers_.find(key);
+        if (found == carriers_.end()) return 0;
+        return static_cast<int>(std::count_if(found->second.begin(), found->second.end(), [&](const Carrier& other) {
+            return other.cat != cat && (other.score > score || (other.score == score && other.cat < cat));
+        }));
+    }
+    int Carriers(std::uint64_t key, std::uint64_t cat) const {
+        const auto found = carriers_.find(key);
+        if (found == carriers_.end()) return 1;
+        const bool listed = std::any_of(found->second.begin(), found->second.end(), [&](const Carrier& c) { return c.cat == cat; });
+        return static_cast<int>(found->second.size()) + (listed ? 0 : 1);
+    }
+    std::uint64_t Best(std::uint64_t key) const {
+        const auto found = carriers_.find(key);
+        return found == carriers_.end() || found->second.empty() ? 0 : found->second.front().cat;
+    }
+};
 
 struct Room {
     const CatLocation* location;
@@ -123,11 +161,11 @@ int HeritableValue(const Trait& trait, PartyClass target) {
     }
     for (std::size_t i = 0; i < trait.mechanics.size(); ++i)
         points += std::max(2, effects[i]) * trait.mechanics[i];
-    return points;
+    return points + trait.bonus;
 }
 
 struct BreedingValue {
-    struct Slot { const Trait* trait = nullptr; int value = 0; };
+    struct Slot { const Trait* trait = nullptr; int value = 0, raw = 0, better = 0; };
     std::array<Slot, kNoMutationSlot> mutations{};
     double genes = 0, adjustment = 0;
     int trait_value = 0;
@@ -144,7 +182,7 @@ BreedingValue ValueForBreeding(const Cat& cat, PartyClass target) {
         if (trait.mutation_slot >= value.mutations.size()) continue;
         auto& slot = value.mutations[trait.mutation_slot];
         const int strength = HeritableValue(trait, target);
-        if (!slot.trait || strength > slot.value) slot = {&trait, strength};
+        if (!slot.trait || strength > slot.value) slot = {&trait, strength, strength};
     }
     for (const auto& slot : value.mutations) {
         value.mutation_slots += slot.trait != nullptr;
@@ -155,7 +193,7 @@ BreedingValue ValueForBreeding(const Cat& cat, PartyClass target) {
 
 double PairMutationValue(const BreedingValue::Slot& first, const BreedingValue::Slot& second) {
     if (!first.trait || !second.trait) return first.value + second.value;
-    if (first.trait->mutation_key == second.trait->mutation_key) return 1.25 * first.value;
+    if (first.trait->mutation_key == second.trait->mutation_key) return 1.25 * std::max(first.value, second.value);
     // A kitten has one version of this body part. Two different mutations
     // give a choice between the versions and do not give both effects.
     return 0.5 * (first.value + second.value);
@@ -172,6 +210,33 @@ double BreedScore(const BreedingValue& value, BreedingFocus focus) {
     return genes * value.genes + traits * value.trait_value + value.adjustment;
 }
 
+// A mutation is worth less on a cat when better cats already carry it: one more copy adds little.
+// The cat's own place is set by its undiscounted breeding score.
+BreedingValue ValueForBreeding(const Cat& cat, const RosterOptions& options, const MutationLedger& ledger) {
+    auto value = ValueForBreeding(cat, options.breeding_class);
+    const double score = BreedScore(value, options.breeding);
+    value.trait_value = 0;
+    for (auto& slot : value.mutations) {
+        if (!slot.trait) continue;
+        slot.better = ledger.Better(slot.trait->mutation_key, cat.id, score);
+        slot.value = slot.raw > 0 ? static_cast<int>(std::lround(slot.raw * RedundancyFactor(slot.better))) : slot.raw;
+        value.trait_value += slot.value;
+    }
+    return value;
+}
+
+MutationLedger BuildLedger(const std::vector<const Cat*>& cats, const RosterOptions& options) {
+    MutationLedger ledger;
+    for (const auto* cat : cats) {
+        const auto value = ValueForBreeding(*cat, options.breeding_class);
+        const double score = BreedScore(value, options.breeding);
+        for (const auto& slot : value.mutations)
+            if (slot.trait && slot.raw > 0) ledger.Add(slot.trait->mutation_key, cat->id, score);
+    }
+    ledger.Sort();
+    return ledger;
+}
+
 struct PairChoice {
     const Cat* first = nullptr;
     const Cat* second = nullptr;
@@ -179,10 +244,10 @@ struct PairChoice {
     int mutation_slots = 0;
 };
 
-std::array<std::string, 2> PairMutationReasons(const PairChoice& pair, PartyClass target) {
+std::array<std::string, 2> PairMutationReasons(const PairChoice& pair, const RosterOptions& options, const MutationLedger& ledger) {
     struct Highlight { const Cat* parent = nullptr; const Trait* trait = nullptr; double points = 0; };
-    const auto first = ValueForBreeding(*pair.first, target);
-    const auto second = ValueForBreeding(*pair.second, target);
+    const auto first = ValueForBreeding(*pair.first, options, ledger);
+    const auto second = ValueForBreeding(*pair.second, options, ledger);
     std::array<Highlight, 2> best{};
     for (std::size_t i = 0; i < first.mutations.size(); ++i) {
         const auto& a = first.mutations[i];
@@ -201,12 +266,13 @@ std::array<std::string, 2> PairMutationReasons(const PairChoice& pair, PartyClas
 }
 
 PairChoice BestPair(const std::vector<const Cat*>& home, const CatIds& reserved,
-                    const CatIds& box_eligible, int can_spare, FamilyTree& family, const RosterOptions& options) {
+                    const CatIds& box_eligible, int can_spare, FamilyTree& family, const RosterOptions& options,
+                    const MutationLedger& ledger) {
     struct Candidate { const Cat* cat; BreedingValue value; double score; bool box_eligible; };
     std::array<std::vector<Candidate>, 2> candidates;
     for (const auto* cat : home) {
         if (ProtectedCat(*cat) || !FertileCandidate(*cat) || reserved.count(cat->id)) continue;
-        const auto value = ValueForBreeding(*cat, options.breeding_class);
+        const auto value = ValueForBreeding(*cat, options, ledger);
         candidates[cat->details.sex].push_back({cat, value, BreedScore(value, options.breeding), box_eligible.count(cat->id) != 0});
     }
     for (auto& group : candidates) {
@@ -344,8 +410,9 @@ int MechanicScore(const Trait& trait, PartyClass cls, std::size_t role) {
 
 int AdventureScore(const Cat& cat, PartyClass cls, std::size_t role) {
     int score = RoleScore(cat, cls, role);
-    for (const auto& trait : cat.details.good) score += MechanicScore(trait, cls, role);
-    for (const auto& trait : cat.details.bad) score += std::min(0, MechanicScore(trait, cls, role));
+    // Real stats already carry the mutation stats, so only the other effects are added.
+    for (const auto& trait : cat.details.good) score += MechanicScore(trait, cls, role) + trait.special;
+    for (const auto& trait : cat.details.bad) score += std::min(0, MechanicScore(trait, cls, role) + trait.special);
     return score;
 }
 
@@ -430,7 +497,7 @@ RosterPlan::Team DescribeTeam(const RoomSnapshot& snapshot,const Lineup& lineup,
 }
 
 void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std::vector<const Cat*>& home,
-                       const std::vector<const Cat*>& boxed, CatIds eligible, CatIds keep, const RosterOptions& options) {
+                       const std::vector<const Cat*>& boxed, CatIds eligible, CatIds keep, const RosterOptions& options, const MutationLedger& ledger) {
     if (plan.pairs.empty()) {
         // Keep promising adults of both sexes for future outcrosses if today's
         // stock cannot supply a suitable pair.
@@ -439,7 +506,7 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
             double high = -std::numeric_limits<double>::infinity();
             for (const auto* cat : home) {
                 if (!FertileCandidate(*cat) || cat->details.sex != sex) continue;
-                const double score = BreedScore(ValueForBreeding(*cat, options.breeding_class), options.breeding);
+                const double score = BreedScore(ValueForBreeding(*cat, options, ledger), options.breeding);
                 if (score > high) { best = cat; high = score; }
             }
             if (best) keep.insert(best->id);
@@ -458,7 +525,7 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
     std::vector<AdultValue> ranked;
     ranked.reserve(home.size());
     for (const auto* cat : home) {
-        const auto value = ValueForBreeding(*cat, options.breeding_class);
+        const auto value = ValueForBreeding(*cat, options, ledger);
         int combat = 0;
         for (std::size_t role = 0; role < kPartySize; ++role)
             combat = std::max(combat, AdventureScore(*cat, options.classes[role], role));
@@ -504,11 +571,25 @@ void SuggestDonations(RosterPlan& plan, const RoomSnapshot& snapshot, const std:
             accepting.push_back(npc.npc);
             ++recipients[npc.npc];
         }
-        const char* reason = Tx("已为出征和繁育保留其他猫咪。");
+        std::vector<MutationStanding> standings;
+        bool all_duplicated = false, any_valuable = false;
+        for (const auto& slot : row->breeding.mutations) {
+            if (!slot.trait) continue;
+            const auto key = slot.trait->mutation_key;
+            standings.push_back({key, slot.trait->tier, slot.raw, slot.value, slot.better,
+                ledger.Carriers(key, cat.id), ledger.Best(key)});
+            if (slot.raw < kDuplicateWorth) continue;
+            all_duplicated = (!any_valuable || all_duplicated) && slot.better > 0;
+            any_valuable = true;
+        }
+        std::stable_sort(standings.begin(), standings.end(), [](const MutationStanding& a, const MutationStanding& b) {
+            return a.raw > b.raw;
+        });
+        const char* reason = all_duplicated ? Tx("它的好突变都已有更好的猫携带。") : Tx("已为出征和繁育保留其他猫咪。");
         if (!cat.details.bad.empty()) reason = Tx("有先天缺陷，且未入选出征或繁育。");
         else if (!cat.details.diseases.empty()) reason = Tx("有疾病，且未入选出征或繁育。");
         else if (cat.details.inbreeding > 0.1) reason = Tx("已有近亲繁殖记录，且未入选出征或繁育。");
-        plan.donations.push_back({cat.id, reason, std::move(accepting)});
+        plan.donations.push_back({cat.id, reason, std::move(accepting), std::move(standings)});
     }
     constexpr int priority[]{6, 4, 3, 0, 5, 1, 2}; // Room unlocks first when eligibility is equally broad.
     for (auto& suggestion : plan.donations)
@@ -618,6 +699,9 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
     }
     InferSpecialRooms(rooms,snapshot.population_comfort_valid);
     FamilyTree family(snapshot);
+    std::vector<const Cat*> pool = home;
+    pool.insert(pool.end(), boxed.begin(), boxed.end());
+    const auto ledger = BuildLedger(pool, options);
 
     CatIds reserved;
     const int slots = int(kPartySize) - int(boxed.size());
@@ -632,8 +716,8 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
     const int maximum_pairs = rooms.size() >= 3 && (goal == RosterGoal::Rooms ? home.size() >= 8 :
         int(home.size()) - std::max(0, slots) >= 4) ? 2 : 1;
     for (int i = 0; i < maximum_pairs; ++i) {
-        auto pair = BestPair(home, reserved, eligible, spare, family, options);
-        if (!pair.first && i == 0) pair = BestPair(home, reserved, eligible, 2, family, options);
+        auto pair = BestPair(home, reserved, eligible, spare, family, options, ledger);
+        if (!pair.first && i == 0) pair = BestPair(home, reserved, eligible, 2, family, options, ledger);
         if (!pair.first) break;
         const auto room_index=BestRoom(rooms,*pair.first,pair.second,snapshot.population_comfort_valid,family);
         if(room_index==rooms.size()) break;
@@ -642,7 +726,7 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
         room.role = RoomRole::Breeding;
         plan.pairs.push_back({pair.first->id, pair.second->id, room.location->key,
             pair.family.distance != 0, pair.family.incomplete, pair.mutation_slots,
-            PairMutationReasons(pair, options.breeding_class)});
+            PairMutationReasons(pair, options, ledger)});
         for (const auto* cat : {pair.first, pair.second}) {
             reserved.insert(cat->id);
             spare -= int(eligible.erase(cat->id));
@@ -651,7 +735,7 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
     }
 
     if (goal == RosterGoal::Donations) {
-        SuggestDonations(plan, snapshot, home, boxed, std::move(eligible), std::move(reserved), options);
+        SuggestDonations(plan, snapshot, home, boxed, std::move(eligible), std::move(reserved), options, ledger);
         return plan;
     }
 
@@ -666,7 +750,7 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
             for (const auto* cat:home) if (!reserved.count(cat->id) && !ProtectedCat(*cat) &&
                 cat->details.diseases.empty() && cat->details.bad.empty()) candidates.push_back(cat);
             auto score=[&](const Cat* cat){return room.role==RoomRole::Arena?RoleScore(*cat,PartyClass::Fighter,0):
-                BreedScore(ValueForBreeding(*cat, options.breeding_class), options.breeding);};
+                BreedScore(ValueForBreeding(*cat, options, ledger), options.breeding);};
             std::stable_sort(candidates.begin(),candidates.end(),[&](const Cat* a,const Cat* b){return score(a)>score(b);});
             if(room.role==RoomRole::Arena && room.residents==0) {
                 const auto first=std::find_if(candidates.begin(),candidates.end(),[&](const Cat* cat) {
@@ -759,5 +843,24 @@ RosterPlan PlanRoster(const RoomSnapshot& snapshot, RosterGoal goal, const CatId
         if(plan.alternatives.size()==2) break;
     }
     return plan;
+}
+
+std::vector<MutationStanding> MutationStandings(const RoomSnapshot& snapshot, const Cat& cat, const RosterOptions& options) {
+    const auto* box = AdventureBox(snapshot);
+    std::vector<const Cat*> pool;
+    for (const auto& other : snapshot.cats) {
+        const bool boxed = box && other.location_key == box->key && other.active && !other.record_only;
+        if (boxed || (AtHome(other) && Adult(other))) pool.push_back(&other);
+    }
+    const auto ledger = BuildLedger(pool, options);
+    const auto value = ValueForBreeding(cat, options, ledger);
+    std::vector<MutationStanding> result;
+    for (const auto& slot : value.mutations) {
+        if (!slot.trait) continue;
+        const auto key = slot.trait->mutation_key;
+        result.push_back({key, slot.trait->tier, slot.raw, slot.value, slot.better, ledger.Carriers(key, cat.id), ledger.Best(key)});
+    }
+    std::stable_sort(result.begin(), result.end(), [](const MutationStanding& a, const MutationStanding& b) { return a.raw > b.raw; });
+    return result;
 }
 }

@@ -163,6 +163,21 @@ inline bool BeginCombo(const char* label,const char* preview,ImGuiComboFlags fla
     if(began) WindowPaper(false,true);
     return began;
 }
+// A tab: the same artwork as a button, held down while selected, with an ink bar under the label.
+inline bool Tab(const char* label,bool selected,ImVec2 size) {
+    if(!Active()) return ImGui::Selectable(label,selected,0,size);
+    auto* w=ImGui::GetCurrentWindow(); if(w->SkipItems) return false;
+    const auto id=w->GetID(label); const auto text=ImGui::CalcTextSize(label,nullptr,true);
+    const ImRect bb(w->DC.CursorPos,{w->DC.CursorPos.x+size.x,w->DC.CursorPos.y+size.y});
+    ImGui::ItemSize(size); if(!ImGui::ItemAdd(bb,id)) return false;
+    bool hovered=false,held=false; const bool pressed=ImGui::ButtonBehavior(bb,id,&hovered,&held);
+    DrawSkin(w->DrawList,selected || (held && hovered) ? Down : hovered ? Over : Up,bb.Min,bb.Max);
+    ImGui::RenderNavCursor(bb,id);
+    const ImVec2 at{bb.Min.x+(size.x-text.x)*.5f,bb.Min.y+(size.y-text.y)*.5f};
+    ImGui::RenderTextClipped({bb.Min.x+4,at.y},{bb.Max.x-4,at.y+text.y},label,nullptr,&text,{.5f,0},&bb);
+    if(selected) w->DrawList->AddRectFilled({bb.Min.x+10,bb.Max.y-6},{bb.Max.x-10,bb.Max.y-3},ImGui::GetColorU32(Ink()));
+    return pressed;
+}
 inline bool Checkbox(const char* label,bool* value) {
     if(!Active()) return ImGui::Checkbox(label,value);
     auto* w=ImGui::GetCurrentWindow(); const auto pos=ImGui::GetCursorScreenPos(); const float size=ImGui::GetFrameHeight();

@@ -38,6 +38,61 @@ template<class T> T Field(const std::array<unsigned char, kCatDataSize>& bytes, 
     std::memcpy(&value, bytes.data() + offset, sizeof(value));
     return value;
 }
+
+// Offsets from the game's own mutation reader (RVA 0xCB690) and its part setter (RVA 0xCD200).
+constexpr std::size_t kFurOffset = 0x78, kPalette = 0x7C, kPartStart = 0x8C, kPartStride = 0x54, kPartCount = 14;
+constexpr std::uint32_t kPartSlots[kPartCount] = {0, 1, 2, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 9};
+constexpr std::uint32_t kMaxArtId = 100000;
+
+CatArtPart* PartFor(CatArt& art, std::size_t index) {
+    switch (index) {
+    case 0: return &art.body;
+    case 1: return &art.head;
+    case 2: return &art.tail;
+    case 3: case 4: return &art.leg[index - 3];
+    case 5: case 6: return &art.arm[index - 5];
+    case 7: case 8: return &art.eye[index - 7];
+    case 9: case 10: return &art.brow[index - 9];
+    case 11: case 12: return &art.ear[index - 11];
+    default: return &art.mouth;
+    }
+}
+}
+
+std::uint64_t CatArt::Signature() const {
+    std::uint64_t hash = 0xcbf29ce484222325ull;
+    const auto mix = [&hash](int value) {
+        for (int shift = 0; shift < 32; shift += 8) hash = (hash ^ ((static_cast<std::uint32_t>(value) >> shift) & 255)) * 0x100000001b3ull;
+    };
+    mix(texture);
+    mix(palette);
+    for (const auto* part : {&body, &head, &tail, &mouth, &leg[0], &leg[1], &arm[0], &arm[1], &eye[0], &eye[1],
+                             &brow[0], &brow[1], &ear[0], &ear[1]}) { mix(part->id); mix(part->texture); }
+    return hash;
+}
+
+CatArt ReadCatArt(const unsigned char* data, std::size_t size) {
+    CatArt art;
+    if (!data || size < kPartStart + kPartCount * kPartStride) return art;
+    const auto word = [&](std::size_t offset) { std::uint32_t value; std::memcpy(&value, data + offset, 4); return value; };
+    const auto limited = [](std::uint32_t value) { return value < kMaxArtId ? static_cast<int>(value) : 0; };
+    art.texture = limited(word(kFurOffset));
+    art.palette = word(kPalette) < 256 ? static_cast<int>(word(kPalette)) : 0;
+    for (std::size_t i = 0; i < art.header.size(); ++i) art.header[i] = word(kFurOffset + i * 4);
+    for (std::size_t index = 0; index < kPartCount; ++index) {
+        const auto offset = kPartStart + index * kPartStride;
+        const auto expected = kPartSlots[index];
+        // The record may hold the specific slot (11..20) or its pair category (3, 4, 6, 7, 8).
+        const auto slot = word(offset);
+        const auto pair = expected == 11 || expected == 12 ? 3 : expected == 13 || expected == 14 ? 4 :
+            expected == 15 || expected == 16 ? 6 : expected == 17 || expected == 18 ? 7 : expected == 19 || expected == 20 ? 8 : expected;
+        if (slot != expected && slot != pair) return CatArt{};
+        auto& part = *PartFor(art, index);
+        part.id = limited(word(offset + 4));
+        part.texture = limited(word(offset + 8));
+    }
+    art.valid = true;
+    return art;
 }
 
 bool LookupMutation(std::uint64_t key, Trait& trait, bool& bad) {
@@ -56,6 +111,9 @@ bool LookupMutation(std::uint64_t key, Trait& trait, bool& bad) {
         trait.mutation_key = key;
         static_assert(std::size(definition.mechanics) == MutationAspectCount);
         std::copy(std::begin(definition.mechanics), std::end(definition.mechanics), trait.mechanics.begin());
+        trait.bonus = definition.bonus;
+        trait.special = definition.special;
+        trait.tier = static_cast<MutationTier>(definition.tier);
         for (const auto& title : kMutationTitles)
             if (title.part == part) {
                 trait.name = bad ? title.bad : title.good;
@@ -79,6 +137,9 @@ Trait LookupDisorder(const std::string& id, std::int64_t level, bool* positive_m
         trait.effect_en = best->effect_en;
         std::memcpy(trait.stat_delta.data(), best->stat_delta, sizeof(Stats));
         std::copy(std::begin(best->mechanics), std::end(best->mechanics), trait.mechanics.begin());
+        trait.bonus = best->bonus;
+        trait.special = best->special;
+        trait.tier = static_cast<MutationTier>(best->tier);
         return trait;
     }
     return {id, roomcats::Tx("暂无对应效果说明"), {}, false, id, "No matching effect description"};
@@ -109,6 +170,7 @@ CatDetails ReadCatDetails(std::uintptr_t data, std::uint64_t id, int game_day) {
     out.inbreeding = Field<double>(bytes, 0xC50);
     if (!std::isfinite(out.inbreeding) || out.inbreeding < 0 || out.inbreeding > 1) out.inbreeding = -1;
     out.genetic = Field<Stats>(bytes, 0x6F0);
+    out.art = ReadCatArt(bytes.data(), bytes.size());
     NativeCatDetails native;
     if (!g_read_native(data, native) || native.mutation_keys.size() > 32) return out;
     out.real = native.real;

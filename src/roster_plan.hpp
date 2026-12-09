@@ -25,6 +25,17 @@ const char* PartyRoleMarker(PartyClass, std::size_t role);
 const char* BreedingFocusName(BreedingFocus);
 const char* DonationGoalName(int npc);
 
+// Where one mutation of a cat stands among the cats that could carry it on.
+struct MutationStanding {
+    std::uint64_t key = 0;
+    MutationTier tier = MutationTier::Plain;
+    int raw = 0;                   // Worth for the chosen class, before looking at other cats.
+    int value = 0;                 // Worth after the discount for better cats that carry it too.
+    int better = 0;                // Cats ahead of this one that carry the same mutation.
+    int carriers = 0;              // Everyone who carries it, this cat included.
+    std::uint64_t best_carrier = 0;
+};
+
 struct BreedingPair {
     std::uint64_t first = 0, second = 0;
     std::string room;
@@ -51,6 +62,7 @@ struct RosterPlan {
         std::uint64_t cat = 0;
         std::string reason;
         std::vector<int> recipients; // Live accepting NPC IDs in recommendation order.
+        std::vector<MutationStanding> mutations;
     };
     std::vector<Donation> donations;
     struct Team {
@@ -68,6 +80,8 @@ struct RosterPlan {
 };
 
 const CatLocation* AdventureBox(const RoomSnapshot&);
+// Standing of each good mutation of `cat` among the adults at home and in the adventure box.
+std::vector<MutationStanding> MutationStandings(const RoomSnapshot&, const Cat& cat, const RosterOptions& options = {});
 RosterPlan PlanRoster(const RoomSnapshot&, RosterGoal,
     const std::unordered_set<std::uint64_t>& box_eligible = {}, const RosterOptions& options = {});
 }

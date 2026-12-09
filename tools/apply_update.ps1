@@ -37,6 +37,18 @@ Copy-Item -LiteralPath $roomSourceHud -Destination $roomTargetHud -ErrorAction S
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $roomTargetHud).Hash -ne $roomExpectedHudHash) {
     throw 'Native HUD verification failed. The DLL was not replaced.'
 }
+# Optional: the baked cat parts (tools/build_cat_art.py). Without them the cat card keeps its drawn figure.
+$roomSourceArt = Join-Path $roomProjectRoot 'build\cat_art.bin'
+$roomTargetArt = Join-Path $roomProjectRoot 'cat_art.bin'
+if (Test-Path -LiteralPath $roomSourceArt) {
+    $roomExpectedArtHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $roomSourceArt).Hash
+    Copy-Item -LiteralPath $roomSourceArt -Destination $roomTargetArt -ErrorAction Stop
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $roomTargetArt).Hash -ne $roomExpectedArtHash) {
+        throw 'Cat art verification failed. The DLL was not replaced.'
+    }
+} else {
+    Write-Output 'No baked cat art (build\cat_art.bin): the cat card will draw its schematic figure.'
+}
 Copy-Item -LiteralPath $roomSourceDll -Destination $roomTargetDll -ErrorAction Stop
 if ((Get-FileHash -Algorithm SHA256 -LiteralPath $roomTargetDll).Hash -ne $roomExpectedHash) {
     throw 'DLL verification failed. Please apply the update again before starting Mewgenics.'

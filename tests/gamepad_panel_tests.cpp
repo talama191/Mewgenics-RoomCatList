@@ -112,9 +112,13 @@ int main() {
     ProcessCatAction(g_snapshot,100); CatActionResult result;
     CHECK(TakeCatActionResult(result) && !result.hide_list && last_target==8 && actions==1 && g_open);
     Move(table->Columns[Name].WorkMinX+40,y); Frame(2); Click();
+    CHECK(!HasPendingCatAction() && g_selected_cat && game_clicks==0);
+    auto* list_card=CardWindow(); CHECK(list_card); Frame(2);
+    Move(CardButton(list_card).x,CardButton(list_card).y); Frame(2); Click();
     CHECK(HasPendingCatAction() && game_clicks==0);
     ProcessCatAction(g_snapshot,200);
     CHECK(TakeCatActionResult(result) && last_kind==CatActionKind::Inspect && !result.hide_list);
+    g_selected_cat=0; Frame(3);
     Move(table->Columns[Age].WorkMinX+15,table->OuterRect.Min.y+10); Frame(2); Click();
     CHECK(g_sort.column==Age && !g_sort.Ascending() && g_sorted_rows.front()==89);
     Click(); CHECK(g_sort.Ascending() && g_sorted_rows.front()==0);
@@ -178,25 +182,22 @@ int main() {
     ImGuiWindow* donation_rows=nullptr;
     for(auto* window:GImGui->Windows) if(std::strstr(window->Name,"##DonationDetails")) donation_rows=window;
     CHECK(donation_rows);
-    const auto donation_row_y=[&] { return donation_rows->WorkRect.Min.y+ImGui::GetFrameHeight()*.5f; };
-    Move(donation_rows->WorkRect.Min.x+30,donation_row_y()); Frame(2); Click();
+    // The list previews its first suggestion; the game's panel is a secondary action on the card.
+    CHECK(g_selected_cat==1);
+    auto* card=CardWindow(); CHECK(card);
+    Frame(2);
+    const auto press=[&](int rows_up) { Move(CardButton(card,rows_up).x,CardButton(card,rows_up).y); Frame(2); Click(); };
+    press(0);
     CHECK(HasPendingCatAction());
     ProcessCatAction(g_roster_source,300);
     CHECK(TakeCatActionResult(result) && result.success && last_kind==CatActionKind::Inspect && last_cat==1);
 
-    const auto open_donation=[&] { Move(donation_rows->WorkRect.Max.x-22,donation_row_y()); Frame(2); Click(); };
-    open_donation(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
-    Back(); CHECK(!g_mouse.PopupOpen() && !HasPendingCatAction() && g_house_tab==HouseTab::Donations);
-    open_donation(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
-    const auto confirm=[&] {
-        auto* dialog=GImGui->OpenPopupStack.back().Window;
-        Move(dialog->WorkRect.Min.x+30,dialog->DC.CursorMaxPos.y-ImGui::GetFrameHeight()*.5f);
-        Frame(2); Click();
-    };
+    // Sending takes two clicks, and a recipient that stops accepting blocks both.
     preferred_accepts=false;
-    Frame(2); confirm(); CHECK(g_mouse.PopupOpen() && !HasPendingCatAction());
+    Frame(2); press(1); CHECK(!g_donation_confirming && !HasPendingCatAction());
     preferred_accepts=true;
-    Frame(2); confirm(); CHECK(HasPendingCatAction() && !g_mouse.PopupOpen());
+    Frame(2); press(1); CHECK(g_donation_confirming && !HasPendingCatAction());
+    Frame(2); press(1); CHECK(HasPendingCatAction() && !g_donation_confirming);
     ProcessCatAction(g_roster_source,400);
     CHECK(TakeCatActionResult(result) && result.success && last_kind==CatActionKind::Donate && last_cat==1 && last_target==2);
     ApplyCatActionResult(result);

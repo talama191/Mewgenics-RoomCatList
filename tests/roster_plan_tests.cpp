@@ -180,6 +180,66 @@ void TestDonationSuggestions() {
     ConfigureCatActions(nullptr, nullptr);
 }
 
+void TestRedundantMutations() {
+    auto house = House();
+    std::unordered_set<std::uint64_t> eligible;
+    for (std::uint64_t id = 1; id <= 12; ++id) {
+        house.cats.push_back(MakeCat(id, id == 1 ? 0 : id == 2 ? 1 : 2, id <= 2 ? 7 : 4));
+        if (id >= 3 && id <= 6) house.cats.back().details.real.fill(10);
+        eligible.insert(id);
+    }
+    auto strong = Mutation(9, 330);
+    strong.mechanics[Attack] = 7;
+    strong.tier = MutationTier::Strong;
+    auto other = Mutation(8, 331);
+    other.mechanics[Attack] = 7;
+    house.cats[6].details.good = {strong};
+    house.cats[6].details.genetic.fill(5); // Cat 7 is the better carrier.
+    house.cats[7].details.good = {strong};
+    house.cats[8].details.good = {other};  // Cat 9 is the only carrier of its mutation.
+    ConfigureCatActions(DonationChoices, nullptr);
+    const auto plan = PlanRoster(house, RosterGoal::Donations, eligible);
+    const auto find = [&](std::uint64_t id) {
+        return std::find_if(plan.donations.begin(), plan.donations.end(), [&](const auto& d) { return d.cat == id; });
+    };
+    const auto copy = find(8);
+    assert(copy != plan.donations.end());
+    assert(copy->reason.find("Better cats already carry") != std::string::npos);
+    assert(copy->mutations.size() == 1);
+    const auto& standing = copy->mutations[0];
+    assert(standing.better == 1 && standing.carriers == 2 && standing.best_carrier == 7);
+    assert(standing.raw == 14 && standing.value < standing.raw && standing.tier == MutationTier::Strong);
+    assert(find(7) == plan.donations.end() && find(9) == plan.donations.end());
+
+    const auto best = MutationStandings(house, house.cats[6]);
+    assert(best.size() == 1 && best[0].better == 0 && best[0].value == best[0].raw);
+    assert(MutationStandings(house, house.cats[7])[0].better == 1);
+    ConfigureCatActions(nullptr, nullptr);
+}
+
+void TestBonusAndSpecialEffects() {
+    Trait trait = Mutation(0, 500, 2);
+    trait.bonus = 9;
+    trait.special = 4;
+    // A class-less cat sees stats, aspects and bonus: 3 for one Constitution point plus the bonus.
+    assert(TraitPower(trait) == 12);
+    auto house = House();
+    std::unordered_set<std::uint64_t> eligible;
+    for (std::uint64_t id = 1; id <= 6; ++id) {
+        house.cats.push_back(MakeCat(id, 2, 4));
+        eligible.insert(id);
+    }
+    // Real stats are equal, so only the special effect decides who joins the party.
+    Trait trick = Mutation(0, 501);
+    trick.special = 20;
+    house.cats[5].details.good = {trick};
+    RosterOptions team{{PartyClass::Fighter, PartyClass::Hunter, PartyClass::Mage, PartyClass::Cleric}, false};
+    house.cats.push_back(MakeCat(7, 2, 4));
+    eligible.insert(7);
+    const auto plan = PlanRoster(house, RosterGoal::Adventure, eligible, team);
+    assert(PartyContains(plan, 6));
+}
+
 std::vector<std::uint64_t> moved;
 bool Check(const RoomSnapshot&, const Cat&, const CatLocation&, std::string&) { return true; }
 bool Transfer(const RoomSnapshot&, const Cat& cat, const CatLocation&, std::string&) {
@@ -197,6 +257,8 @@ int main() {
     TestMutationPriorities();
     TestBreedingEffectRanking();
     TestDonationSuggestions();
+    TestRedundantMutations();
+    TestBonusAndSpecialEffects();
     auto house = House();
     house.cats = {MakeCat(1, 0, 7), MakeCat(2, 1, 7), MakeCat(3, 1, 6),
                   MakeCat(4, 0, 5), MakeCat(5, 0, 4), MakeCat(6, 1, 4),

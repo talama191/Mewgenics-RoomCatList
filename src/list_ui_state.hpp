@@ -5,6 +5,7 @@
 #include "cat_sort.hpp"
 #include "cat_moves.hpp"
 #include "cat_actions.hpp"
+#include "cat_portrait.hpp"
 #include "marker_icons.hpp"
 #include "mouse_router.hpp"
 #include "gamepad_state.hpp"
@@ -62,6 +63,16 @@ std::size_t g_roster_team=0;
 int g_donation_preferred=-1;
 int g_donation_recipient = -1;
 std::uint64_t g_donation_pending_cat = 0;
+bool g_donation_confirming = false;
+// The host (the DLL's OpenGL, or a test) turns portrait pixels into a texture and frees it again.
+using PortraitUpload = ImTextureID (*)(const roomcats::PortraitImage&);
+using PortraitRelease = void (*)(ImTextureID);
+PortraitUpload g_portrait_upload = nullptr;
+PortraitRelease g_portrait_release = nullptr;
+std::uint64_t g_selected_cat = 0; // The cat shown in the card pane, on whichever tab is open.
+std::vector<roomcats::MutationStanding> g_card_standings;
+std::uint64_t g_card_standings_cat = 0;
+double g_card_standings_time = -1;
 roomcats::RoomSnapshot g_roster_source;
 std::string g_roster_feedback;
 void CloseRoster() {
@@ -71,6 +82,8 @@ void CloseRoster() {
     g_roster_goal=roomcats::RosterGoal::Rooms;
     g_roster_team=0;
     g_donation_pending_cat = 0;
+    g_donation_confirming = false;
+    g_selected_cat = 0;
     g_roster_source = {};
     g_roster_feedback.clear();
 }

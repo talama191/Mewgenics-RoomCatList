@@ -187,6 +187,38 @@ int main() {
     String(0xC10,"Mage");
     const auto mage = ReadCatDetails(address,42,101);
     assert(mage.collar == "Mage" && mage.revision != class_before);
+    // Art ids come from the game's 14 part records (slot, part id, texture id every 0x54 bytes from +0x8C).
+    {
+        std::array<unsigned char, 0xC58> raw{};
+        const auto word = [&](std::size_t offset, std::uint32_t value) { std::memcpy(raw.data() + offset, &value, 4); };
+        const std::uint32_t slots[14] = {0, 1, 2, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 9};
+        for (std::size_t k = 0; k < 14; ++k) {
+            word(0x8C + k * 0x54, slots[k]);
+            word(0x8C + k * 0x54 + 4, 100 + static_cast<std::uint32_t>(k));
+            word(0x8C + k * 0x54 + 8, 5 + static_cast<std::uint32_t>(k));
+        }
+        word(0x78, 7);
+        word(0x7C, 12);
+        const auto art = roomcats::ReadCatArt(raw.data(), raw.size());
+        assert(art.valid && art.texture == 7 && art.palette == 12);
+        assert(art.body.id == 100 && art.body.texture == 5 && art.head.id == 101 && art.tail.id == 102);
+        assert(art.leg[0].id == 103 && art.leg[1].id == 104 && art.arm[0].id == 105 && art.arm[1].id == 106);
+        assert(art.eye[0].id == 107 && art.eye[1].id == 108 && art.brow[0].id == 109 && art.brow[1].id == 110);
+        assert(art.ear[0].id == 111 && art.ear[1].id == 112 && art.mouth.id == 113 && art.mouth.texture == 18);
+        assert(art.header[0] == 7 && art.header[1] == 12);
+        auto changed = art;
+        changed.ear[1].id = 4;
+        assert(changed.Signature() != art.Signature() && art.Signature() == roomcats::ReadCatArt(raw.data(), raw.size()).Signature());
+        word(0x8C + 3 * 0x54, 3);   // The pair category stands in for the specific slot.
+        assert(roomcats::ReadCatArt(raw.data(), raw.size()).valid);
+        word(0x8C + 4 * 0x54 + 4, 0xFFFFFFFEu);   // A missing part is not drawn.
+        word(0x7C, 4000);
+        const auto missing = roomcats::ReadCatArt(raw.data(), raw.size());
+        assert(missing.valid && missing.leg[1].id == 0 && missing.palette == 0);
+        word(0x8C + 4 * 0x54, 99);   // A record that is not what the game's reader expects is not trusted.
+        assert(!roomcats::ReadCatArt(raw.data(), raw.size()).valid);
+        assert(!roomcats::ReadCatArt(raw.data(), 0x200).valid && !roomcats::ReadCatArt(nullptr, 0).valid);
+    }
     ConfigureCatDetailsReader(nullptr);
     std::cout << "Cat details passed: real/genetic values, age, mutation classes, Chinese effects, two disorders, identity guards and cache invalidation.\n";
 }

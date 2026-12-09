@@ -52,7 +52,7 @@ git submodule update --init --recursive
 build.cmd
 ```
 
-产物位于 `build/`。退出游戏后运行 `apply-update.cmd`，安装编译出的 DLL、字体和侧栏资源。
+产物位于 `build/`。退出游戏后运行 `apply-update.cmd`，安装编译出的 DLL、字体和侧栏资源，以及从本机游戏提取的猫咪立绘数据 `cat_art.bin`（缺少时猫咪卡片改用示意图）。
 
 ## 鸣谢
 

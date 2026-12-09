@@ -102,12 +102,16 @@ int TestParentPanel() {
     Cell(SendTo); CHECK(g_mouse.PopupOpen()); Option(0); CHECK(HasPendingCatAction());
     ProcessCatAction(g_snapshot,100); CatActionResult result;
     CHECK(TakeCatActionResult(result) && !result.hide_list && operated==201 && action_kind==CatActionKind::Donate);
-    Frame(3); Cell(Name); CHECK(HasPendingCatAction());
+    Frame(3); Cell(Name); CHECK(!HasPendingCatAction() && g_selected_cat==201);
+    auto* card=CardWindow(); CHECK(card); Frame(2);
+    Point(CardButton(card).x,CardButton(card).y); Frame(2); Click(); CHECK(HasPendingCatAction());
     ProcessCatAction(g_snapshot,200); CHECK(TakeCatActionResult(result) && operated==201 && action_kind==CatActionKind::Inspect && g_open);
+    g_selected_cat=0; Frame(3);
     const int previous_actions=actions, previous_previews=preview;
     Cell(Position,1); CHECK(!g_mouse.PopupOpen() && !HasPendingCatMove());
     Cell(SendTo,1); CHECK(!g_mouse.PopupOpen() && !HasPendingCatAction());
-    Cell(Name,1); CHECK(actions==previous_actions && preview==previous_previews && !HasPendingCatAction());
+    Cell(Name,1); CHECK(actions==previous_actions && preview==previous_previews && !HasPendingCatAction() && g_selected_cat==202);
+    g_selected_cat=0; Frame(3);
     CHECK(!QueueCatMove(g_snapshot,202,"room") && !QueueCatAction(g_snapshot,202,CatActionKind::Inspect));
     CHECK(CatNpcChoices(g_snapshot,202).empty());
     for (const auto& choice:CatMoveChoices(g_snapshot,202)) CHECK(!choice.enabled);

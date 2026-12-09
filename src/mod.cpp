@@ -332,6 +332,29 @@ void ConnectFurniturePlanner() {
 
 void DrawListBeforeCursor();
 
+// The portrait is drawn on the CPU; the list only needs it as an OpenGL texture.
+ImTextureID UploadPortrait(const roomcats::PortraitImage& image) {
+    GLint previous = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    if (!id) return 0;
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, 0x812F /* GL_CLAMP_TO_EDGE */);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, image.size, image.size, 0, GL_RGBA, GL_UNSIGNED_BYTE, image.rgba.data());
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+    return static_cast<ImTextureID>(id);
+}
+
+void ReleasePortrait(ImTextureID texture) {
+    const auto id = static_cast<GLuint>(texture);
+    glDeleteTextures(1, &id);
+}
+
 bool Initialize(HDC dc) {
     g_window = WindowFromDC(dc);
     if(const auto* error=roomcats::NativeSidebarStartupError()) {
@@ -356,6 +379,11 @@ bool Initialize(HDC dc) {
     if (!path_length || path_length >= module_path.size()) return false;
     g_ini_path = (std::filesystem::path(module_path.data()).parent_path() / L"ui-state.ini").u8string();
     io.IniFilename = g_ini_path.c_str();
+    // Optional: tools/build_cat_art.py bakes the game's cat parts next to the DLL. Without it the card keeps its drawn figure.
+    const auto art_path = std::filesystem::path(module_path.data()).parent_path() / L"cat_art.bin";
+    Log(roomcats::LoadCatArt(art_path) ? "Cat art loaded; the card draws the game's own cat." : "No cat art next to the DLL; the card draws its schematic cat.");
+    g_portrait_upload = UploadPortrait;
+    g_portrait_release = ReleasePortrait;
     RegisterScreeningRulesSettings();
     RegisterLanguageSettings();
     RegisterDisplaySettings();

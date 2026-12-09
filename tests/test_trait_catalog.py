@@ -37,8 +37,8 @@ class TraitCatalogTests(unittest.TestCase):
         self.assertFalse(unknown)
         definitions = {(category, ident): (bad, effect) for category, ident, bad, effect, *_ in mutations}
         deltas = {(category, ident): delta for category, ident, bad, effect, delta, *_ in mutations}
-        quality = {(category, ident): quality for category, ident, bad, effect, delta, quality, _ in mutations}
-        mechanics = {(category, ident): values for category, ident, bad, effect, delta, quality, values in mutations}
+        quality = {(category, ident): quality for category, ident, bad, effect, delta, quality, *_ in mutations}
+        mechanics = {(category, ident): values for category, ident, bad, effect, delta, quality, values, *_ in mutations}
         self.assertTrue(quality['body', 300])
         self.assertFalse(quality['body', 303])
         self.assertTrue(quality['body', 314])

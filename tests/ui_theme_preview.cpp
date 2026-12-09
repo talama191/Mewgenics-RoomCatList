@@ -12,12 +12,15 @@ bool Inclusive(ImVec2 a,ImVec2 b) { return b.y<a.y || (b.y==a.y && b.x>a.x); }
 void ExportImage(const std::filesystem::path& file) {
     const auto* data=ImGui::GetDrawData();
     const int width=int(data->DisplaySize.x),height=int(data->DisplaySize.y);
-    unsigned char* atlas=nullptr; int tw=0,th=0;
-    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&atlas,&tw,&th);
+    unsigned char* font_atlas=nullptr; int font_width=0,font_height=0;
+    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&font_atlas,&font_width,&font_height);
     std::vector<unsigned char> pixels(width*height*3);
     for(int i=0;i<width*height;++i) { pixels[i*3]=74;pixels[i*3+1]=76;pixels[i*3+2]=71; }
     for(const auto* list:data->CmdLists) for(const auto& cmd:list->CmdBuffer) {
         if(cmd.UserCallback) continue;
+        // The font atlas is texture 1; anything else is a portrait the test host kept in memory.
+        const unsigned char* atlas=font_atlas; int tw=font_width,th=font_height;
+        if(const auto* portrait=TestPortrait(cmd.GetTexID())) { atlas=portrait->rgba.data(); tw=th=portrait->size; }
         for(unsigned index=cmd.IdxOffset;index<cmd.IdxOffset+cmd.ElemCount;index+=3) {
             auto a=list->VtxBuffer[cmd.VtxOffset+list->IdxBuffer[index]];
             auto b=list->VtxBuffer[cmd.VtxOffset+list->IdxBuffer[index+1]];
@@ -75,6 +78,9 @@ int MakeUiThemePreview(bool chinese) {
     CHECK_NEWBORN(font);BuildMarkerGlyphs(*io.Fonts,font);io.Fonts->SetTexID(1);
     CHECK_NEWBORN(font->FindGlyphNoFallback(0x732B) && font->FindGlyphNoFallback(0x7B5B));
     CHECK_NEWBORN(StatValueColor(7,7).x<.1f && StatValueColor(10,7).y>StatValueColor(7,7).y && StatValueColor(3,7).x>StatValueColor(7,7).x);
+    // With the game's cat art baked (tools/build_cat_art.py), the card shows real cats; otherwise the schematic one.
+    const bool has_art=LoadCatArt(root/"build/cat_art.bin");
+    if(has_art) { g_portrait_upload=UploadTestPortrait; g_portrait_release=ReleaseTestPortrait; }
     g_snapshot=House();g_snapshot.room=0;g_has_house=g_open=true;
     for(auto& r:g_snapshot.locations) if(r.kind==LocationKind::Room) r.label=RoomLabel(r.key.substr(5));
     const char* names[]={"桑葚","乐乐","清歌","肥肥","卢锡安","百合","西奥","胖墩","煤球","米莉森","雷恩加尔","蔚"};
@@ -85,12 +91,27 @@ int MakeUiThemePreview(bool chinese) {
         c.details.marker=i%3==0 ? "triangle" : i%3==1 ? "square" : "circle";
         c.location_label=g_snapshot.locations[i%5].label;c.parents={true,{90,91},{"真言","蓝莓"}};
         c.details.good={{"身体突变","力量 +1\n速度 +2",{},true,"Body Mutation","Strength +1\nSpeed +2"}};
+        c.details.good[0].mutation_slot=0; c.details.good[0].mutation_key=(std::uint64_t(300)<<32)|0;
+        c.details.good[0].stat_delta={1,0,0,0,2,0,0}; c.details.good[0].tier=i%4==0 ? MutationTier::Elite : i%4==1 ? MutationTier::Strong : MutationTier::Useful;
+        c.details.good[0].bonus=i%4==0 ? 14 : 4;
+        c.details.good.push_back({"头部突变","额外回合",{},true,"Head Mutation","Gain an extra turn"});
+        c.details.good[1].mutation_slot=1; c.details.good[1].mutation_key=(std::uint64_t(759)<<32)|1; c.details.good[1].tier=MutationTier::Plain;
         if(i%3==0) c.details.bad={{"腿部缺陷","速度 -1\n天生敏捷减少，影响行动。",{},false,"Leg Defect","Speed -1\nLower innate dexterity."}};
+        if(has_art) {
+            auto& art=c.details.art; art.valid=true; art.texture=1+i%3; art.palette=(5+i*7)%48;
+            for(auto* part:{&art.body,&art.head,&art.tail,&art.mouth,&art.leg[0],&art.leg[1],&art.arm[0],&art.arm[1],
+                            &art.eye[0],&art.eye[1],&art.brow[0],&art.brow[1],&art.ear[0],&art.ear[1]}) part->id=1+i%3;
+            art.body.id=i==3 ? 300 : 1+i%3;
+        }
         g_snapshot.cats.push_back(c);
     }
     Frame();ImGui::SetWindowPos("猫咪列表###RoomCatsPanel",{34,32});ImGui::SetWindowSize("猫咪列表###RoomCatsPanel",{1890,1024});
     for(int i=0;i<4;++i) Frame();
     ExportImage(root/(std::string("build/ui-theme-list-")+suffix+".ppm"));
+    SelectCat(3);
+    for(int i=0;i<4;++i) Frame();
+    ExportImage(root/(std::string("build/ui-theme-card-")+suffix+".ppm"));
+    g_selected_cat=0; for(int i=0;i<3;++i) Frame();
     auto* panel=ImGui::FindWindowByName("猫咪列表###RoomCatsPanel");const auto& style=ImGui::GetStyle();
     auto* table=GImGui->Tables.GetByKey(ImHashStr("RoomCatsDetailsRowsV6",0,panel->ID));
     CHECK_NEWBORN(table);
@@ -122,6 +143,26 @@ int MakeUiThemePreview(bool chinese) {
     for(int i=0;i<4;++i) Frame();
     CHECK_NEWBORN(g_display_popup_drawn);
     ExportImage(root/(std::string("build/ui-theme-grouping-")+suffix+".ppm"));
+    g_display_popup_drawn=false; g_close_move_popup=true; Frame();
+    g_selected_cat=0; SelectHouseTab(HouseTab::Donations); g_roster_source=g_snapshot;
+    g_roster_requested.reset(); g_donation_preferred=-1;
+    g_roster_plan.emplace();
+    for(int i=0;i<6;++i) {
+        RosterPlan::Donation d; d.cat=std::uint64_t(i+2); d.recipients={0,2,4}; d.reason=i%2 ? "Spare adult; better cats already carry its mutations." : "Surplus cat with no standout mutation.";
+        d.mutations.push_back({(std::uint64_t(300)<<32)|0,i%3==0?MutationTier::Strong:MutationTier::Useful,i%3==0?14:8,i%3==0?10:3,i%3==0?0:2,i%3==0?1:3,1});
+        g_roster_plan->donations.push_back(d);
+    }
+    for(int i=0;i<5;++i) Frame();
+    ExportImage(root/(std::string("build/ui-theme-donations-")+suffix+".ppm"));
+    SelectHouseTab(HouseTab::Rooms); g_roster_requested.reset(); g_roster_source=g_snapshot;
+    g_roster_plan.emplace(); g_roster_plan->goal=RosterGoal::Rooms;
+    BreedingPair pair; pair.first=2; pair.second=3; pair.room=g_snapshot.locations[1].key; pair.mutation_slots=2;
+    pair.mutation_reasons={"Head mutation: extra turn, strong carrier.",""};
+    g_roster_plan->pairs.push_back(pair);
+    for(int i=0;i<4;++i) { RosterPlan::RoomAssignment room; room.room=g_snapshot.locations[1+i%3].key; room.role=RoomRole::General; room.cats={std::uint64_t(i+1),std::uint64_t(i+5)}; g_roster_plan->rooms.push_back(room); }
+    SelectCat(4);
+    for(int i=0;i<5;++i) Frame();
+    ExportImage(root/(std::string("build/ui-theme-rooms-")+suffix+".ppm"));
     ui::Reset();ImGui::DestroyContext();
     std::cout<<"Native theme previews rendered from production UI, using extracted paper, button states and TikaFont/TikaFontCN.\n";
     return 0;

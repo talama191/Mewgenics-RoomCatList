@@ -14,6 +14,7 @@ int TestNewbornBatch();
 int TestScreeningPanel();
 int TestLanguagePanel();
 int TestDisplayPanel();
+int TestPortraitCard();
 int TestBottomRows();
 
 namespace {
@@ -261,9 +262,16 @@ int main(int argc,char** argv) {
     assert(roomcats::TakeCatActionResult(action_result) && !action_result.hide_list && ui_actions == 1);
     Move(table->Columns[roomcats::Name].WorkMinX+45, selector_y);
     Frame(2); Button(true); Frame(); Button(false); Frame(3);
-    assert(roomcats::HasPendingCatAction() && ui_actions == 1);
+    assert(g_selected_cat && !roomcats::HasPendingCatAction() && ui_actions == 1); // A name previews the cat.
+    auto* card = CardWindow();
+    assert(card);
+    Frame(2);
+    Move(CardButton(card).x, CardButton(card).y);
+    Frame(2); Button(true); Frame(); Button(false); Frame(3);
+    assert(roomcats::HasPendingCatAction() && ui_actions == 1); // The card opens the game's panel.
     roomcats::ProcessCatAction(g_snapshot, 200);
     assert(roomcats::TakeCatActionResult(action_result) && !action_result.hide_list && ui_actions == 2);
+    g_selected_cat = 0;
     Frame(3);
     assert(g_open && panel->Active); // Inspecting a cat keeps the list available.
     assert(table->Columns[roomcats::Parents].WidthGiven > table->Columns[roomcats::Age].WidthGiven);
@@ -384,5 +392,5 @@ int main(int argc,char** argv) {
     std::cout << "Move selector passed: box choice, deferred dispatch, no preview side effects, dismissal capture and Escape.\n";
     std::cout << "Actual ImGui panel passed: wheel ownership, scrollbar drag/release outside, game drag isolation and queued close click.\n";
     if(TestParentPanel() || TestNewbornPlan() || TestAdultPlan() || TestScreeningChoices() || TestScreeningRules() || TestNewbornBatch()) return 1;
-    return TestScreeningPanel() || TestScreeningSettingsPanel() || TestLanguagePanel() || TestDisplayPanel() || TestBottomRows();
+    return TestScreeningPanel() || TestScreeningSettingsPanel() || TestLanguagePanel() || TestDisplayPanel() || TestPortraitCard() || TestBottomRows();
 }
