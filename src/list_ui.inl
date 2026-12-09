@@ -309,12 +309,11 @@ void DrawMutationImpact(const roomcats::CatDetails& details) {
     constexpr const char* names[] = {"总计", "力量", "敏捷", "体质", "智力", "速度", "魅力", "幸运"};
     for (int i = 0; i < 8; ++i) {
         const auto value = i ? impact[i - 1] : roomcats::TotalStats(impact);
+        if (i && value == 0) continue;   // Only the stats this cat's mutations actually change.
         const ImVec4 color = roomcats::ui::Active() ? StatValueColor(static_cast<double>(value),0) : value > 0 ? ImVec4{0.50f, 0.85f, 0.52f, 1} :
             value < 0 ? ImVec4{0.95f, 0.48f, 0.44f, 1} : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
         ImGui::TextColored(color, "%s %s", roomcats::Tx(names[i]), roomcats::FormatSignedStat(value).c_str());
     }
-    ImGui::Spacing();
-    ImGui::TextDisabled(roomcats::Tx("条件效果见左侧"));
 }
 
 void DrawTraitHover() {
@@ -456,10 +455,7 @@ void DrawColumnHeaders() {
         std::string title = roomcats::Tx(kCatColumnLabels[col]);
         if (selected) title += g_sort.Ascending() ? "↑" : "↓";
         ImGui::RenderTextClipped(position, {position.x+width, position.y+line_height}, title.data(), title.data()+title.size(), nullptr);
-        if (!StatCatColumn(col)) {
-            const ImVec2 lower{position.x, position.y+line_height+2};
-            ImGui::RenderTextClipped(lower, {lower.x+width, lower.y+line_height}, roomcats::Tx("排序"), nullptr, nullptr);
-        } else {
+        if (StatCatColumn(col)) {
             float x = position.x;
             int part = 0;
             for (const auto* text : {roomcats::Tx("实"), "/", roomcats::Tx("遗")}) {

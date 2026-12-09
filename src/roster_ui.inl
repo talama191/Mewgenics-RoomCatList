@@ -1,5 +1,14 @@
 const roomcats::Cat* RosterCat(std::uint64_t id) { return FindCat(g_roster_source, id); }
 
+// A combo with its label in front, so a row reads "Breeding focus  Balanced".
+bool LabeledCombo(const char* label, const char* preview, float width, ImGuiComboFlags flags = 0) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(width);
+    return roomcats::ui::BeginCombo((std::string("##") + label).c_str(), preview, flags);
+}
+
 void DrawTeamClasses() {
     using namespace roomcats;
     DrawSectionTitle(Tx("Team composition"));
@@ -21,14 +30,13 @@ void DrawTeamClasses() {
         }
         ImGui::PopID();
     }
-    ImGui::TextDisabled("%s",Tx("Choose collars available for this run. Assign them on the game's collar screen after staging the team."));
+    ImGui::TextDisabled("%s",Tx("Collars to use this run. Assign them on the game's collar screen."));
 }
 
 void DrawBreedingFocus() {
     using namespace roomcats;
-    ImGui::SetNextItemWidth(ImGui::GetFontSize()*11);
     auto& focus = g_roster_options.breeding;
-    if (ui::BeginCombo(Tx("繁育目标"), BreedingFocusName(focus))) {
+    if (LabeledCombo(Tx("繁育目标"), BreedingFocusName(focus), ImGui::GetFontSize()*11)) {
         for (unsigned i = 0; i < static_cast<unsigned>(BreedingFocus::Count); ++i) {
             const auto choice = static_cast<BreedingFocus>(i);
             if (ImGui::Selectable(BreedingFocusName(choice), focus == choice)) {
@@ -39,12 +47,11 @@ void DrawBreedingFocus() {
         ImGui::EndCombo();
     }
     if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize() * 40) ImGui::SameLine();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10);
     const auto label = [](PartyClass cls) {
         return cls == PartyClass::Auto ? std::string(Tx("任意职业")) : ClassLabel(PartyClassName(cls));
     };
     auto& target = g_roster_options.breeding_class;
-    if (ui::BeginCombo(Tx("突变适用职业"), label(target).c_str(), ImGuiComboFlags_HeightLarge)) {
+    if (LabeledCombo(Tx("突变适用职业"), label(target).c_str(), ImGui::GetFontSize() * 10, ImGuiComboFlags_HeightLarge)) {
         for (unsigned c = 0; c < static_cast<unsigned>(PartyClass::Count); ++c) {
             const auto cls = static_cast<PartyClass>(c);
             if (ImGui::Selectable(label(cls).c_str(), cls == target)) {
@@ -209,9 +216,8 @@ void DrawDonations() {
     if (g_roster_plan) for (const auto& donation : g_roster_plan->donations)
         for (int npc : donation.recipients) recipients[npc] = true;
     if (ImGui::GetContentRegionAvail().x >= ImGui::GetFontSize()*29) ImGui::SameLine();
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x*0.75f, ImGui::GetFontSize()*15));
     const auto preferred = g_donation_preferred < 0 ? std::string(Tx("自动选择NPC")) : DonationRecipientLabel(g_donation_preferred);
-    if (ui::BeginCombo(Tx("优先NPC"), preferred.c_str())) {
+    if (LabeledCombo(Tx("优先NPC"), preferred.c_str(), std::min(ImGui::GetContentRegionAvail().x*0.5f, ImGui::GetFontSize()*15))) {
         if (ImGui::Selectable(Tx("自动选择NPC"), g_donation_preferred < 0)) g_donation_preferred = -1;
         for (int npc = 0; npc < static_cast<int>(recipients.size()); ++npc) {
             if (recipients[npc] && ImGui::Selectable(DonationRecipientLabel(npc).c_str(), g_donation_preferred == npc))
@@ -265,10 +271,10 @@ void DrawPairs(const roomcats::RosterPlan& plan) {
         if (!first || !second) continue;
         DrawCatLink(*first, first->name);
         DrawCatLink(*second, second->name + (plan.goal == RosterGoal::Rooms ? "  ·  " + RoomLabel(pair.room.substr(5)) : std::string()));
-        const char* family = Tx(pair.distant_relatives ? "有远亲关系" : pair.incomplete_family ?
-            "未发现共同祖先，部分家谱缺失" : "五代内未发现共同祖先");
         ImGui::Indent();
-        ImGui::TextDisabled("%s", family);
+        // A clean family tree is the normal case; only a closer relation or a gap in the tree is worth a line.
+        if (pair.distant_relatives || pair.incomplete_family)
+            ImGui::TextDisabled("%s", Tx(pair.distant_relatives ? "有远亲关系" : "未发现共同祖先，部分家谱缺失"));
         if (pair.mutation_slots) ImGui::TextDisabled(Tx("%d 个可遗传突变部位"), pair.mutation_slots);
         for (const auto& reason : pair.mutation_reasons)
             if (!reason.empty()) ImGui::TextWrapped("%s", reason.c_str());
@@ -284,10 +290,7 @@ void DrawRosterPlanner() {
     const bool busy = NewbornBatchActive() || HasPendingCatMove() || HasPendingCatAction();
     ImGui::BeginDisabled(busy);
     if(g_roster_goal==RosterGoal::Adventure) DrawTeamClasses();
-    else {
-        ImGui::TextDisabled("%s", Tx("猫咪会根据各房间当前的家具属性分配。"));
-        DrawBreedingFocus();
-    }
+    else DrawBreedingFocus();
     if(ui::Button(Tx(g_roster_goal==RosterGoal::Rooms?"重新规划房间":"重新规划队伍"))) g_roster_requested=g_roster_goal;
     if(ImGui::GetContentRegionAvail().x>=ImGui::GetFontSize()*30) ImGui::SameLine();
     if(ui::Checkbox(Tx("为未标记的猫添加图标"),&g_roster_options.mark)) g_roster_requested=g_roster_goal;

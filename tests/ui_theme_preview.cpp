@@ -163,6 +163,27 @@ int MakeUiThemePreview(bool chinese) {
     SelectCat(4);
     for(int i=0;i<5;++i) Frame();
     ExportImage(root/(std::string("build/ui-theme-rooms-")+suffix+".ppm"));
+    SelectHouseTab(HouseTab::Adventure); g_roster_requested.reset(); g_roster_source=g_snapshot;
+    g_roster_plan.emplace(); g_roster_plan->goal=RosterGoal::Adventure; g_roster_plan->party={2,3,4,5};
+    g_roster_plan->reasons={"Highest Constitution for the front line.","Fastest melee cat.","Best spell damage.","Only healer."};
+    g_roster_plan->mutation_reasons={"Body mutation: Strength +1, Speed +2.","","Head mutation: extra turn.",""};
+    SelectCat(3);
+    for(int i=0;i<5;++i) Frame();
+    ExportImage(root/(std::string("build/ui-theme-adventure-")+suffix+".ppm"));
+    // The newborn screening review: a table of the new cats and what to do with each.
+    SelectHouseTab(HouseTab::Cats); g_roster_plan.reset();
+    for(int i=0;i<6;++i) {   // Weak newborns, so the review has cats to decide on.
+        auto c=MakeCat(100+i,1+i%3,30+i,40,1);
+        c.name=names[6+i]; c.details.collar=collars[i]; c.details.marker=i%2 ? "square" : "circle"; c.parents={true,{90,91},{"真言","蓝莓"}};
+        c.location_label=g_snapshot.locations[1+i%3].label;
+        g_snapshot.cats.push_back(c);
+    }
+    g_screening_plan=PlanNewbornCats(g_snapshot,101,g_screening_rules.newborn);
+    g_screening_choices.Prepare(*g_screening_plan);
+    { ListView view; view.screening=true; g_pending_parent_view=view; ApplyQueuedListView(); }
+    ApplyRoomSnapshot(ScreeningSnapshot(g_snapshot),false,0);
+    for(int i=0;i<5;++i) Frame();
+    ExportImage(root/(std::string("build/ui-theme-screening-")+suffix+".ppm"));
     ui::Reset();ImGui::DestroyContext();
     std::cout<<"Native theme previews rendered from production UI, using extracted paper, button states and TikaFont/TikaFontCN.\n";
     return 0;

@@ -97,7 +97,7 @@ float ListFontControlsWidth() {
     return ListFontButtonWidth()*2+ListFontValueWidth()+ImGui::GetStyle().ItemSpacing.x*2;
 }
 void ListFooterText(char* text,std::size_t size) {
-    ImFormatString(text,size,roomcats::Tx("滚轮上下 · Shift+滚轮左右 · 点击表头排序 · %s"),
+    ImFormatString(text,size,roomcats::Tx("点击表头排序 · Shift+滚轮横向滚动 · %s"),
         g_view.IsParents() || g_view.screening ? roomcats::Tx("Esc 返回上一级") : roomcats::Tx("Esc 关闭"));
 }
 float ListFooterHeight() {

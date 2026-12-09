@@ -164,9 +164,8 @@ void DrawEmptyScreeningReview() {
     }
     if(moves>0) {
         ImGui::TextColored(roomcats::ui::Warning(),roomcats::Tx("无可遗弃，存在调房：%d 只猫咪。"),moves);
-        ImGui::TextWrapped(roomcats::Tx("请点击右上角“确定处理”后执行调房。悬停下方“调房”数量可查看名单。"));
     } else if(marks>0) {
-        ImGui::TextWrapped(roomcats::Tx("无可遗弃，无需调房；有 %d 只猫咪需要打标，点击“确定处理”后执行。"),marks);
+        ImGui::TextWrapped(roomcats::Tx("无可遗弃，无需调房；%d 只猫咪需要打标。"),marks);
     } else ImGui::TextDisabled(roomcats::Tx("无可遗弃，也无需调房或打标。"));
 }
 void DrawScreeningSummary() {
@@ -208,5 +207,5 @@ void DrawScreeningSummary() {
     }
     const auto progress=roomcats::GetNewbornBatchStatus();
     if(g_screening_submitted) ImGui::Text(roomcats::Tx("%zu / %zu 步：%s"),progress.completed,progress.total,progress.message.c_str());
-    else ImGui::TextDisabled(roomcats::Tx("确认前不修改猫咪。悬停上方数量可查看调房摘要。"));
+    else ImGui::TextDisabled(roomcats::Tx("点击“确定处理”前不会改动任何猫咪。"));
 }

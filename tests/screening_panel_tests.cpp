@@ -141,12 +141,12 @@ int TestScreeningPanel() {
     Frame(3); Toolbar(); capture_text=true; Frame();
     CHECK_NEWBORN(g_snapshot.cats.empty() && writes==0 && !g_screening_submitted);
     CHECK_NEWBORN(rendered_text.find("无可遗弃，存在调房：1 只猫咪。")!=std::string::npos);
-    CHECK_NEWBORN(rendered_text.find("请点击右上角“确定处理”后执行调房")!=std::string::npos);
+    CHECK_NEWBORN(rendered_text.find("点击“确定处理”前不会改动任何猫咪")!=std::string::npos);
     Toolbar(); Frame(15); capture_text=true; Frame();
     CHECK_NEWBORN(Find(30)->location_key=="room:Floor1_Small" && writes==2);
     CHECK_NEWBORN(rendered_text.find("本轮处理进度见下方")!=std::string::npos && rendered_text.find("存在调房：")==std::string::npos);
     ResetListViews(); world.cats={MakeCat(31,0,49)}; Frame(3); Toolbar(); capture_text=true; Frame();
-    CHECK_NEWBORN(rendered_text.find("有 1 只猫咪需要打标")!=std::string::npos && rendered_text.find("存在调房：")==std::string::npos);
+    CHECK_NEWBORN(rendered_text.find("1 只猫咪需要打标")!=std::string::npos && rendered_text.find("存在调房：")==std::string::npos);
     ResetListViews(); world.cats={MakeCat(32,0,49,56,10)}; Frame(3); Toolbar(); capture_text=true; Frame();
     CHECK_NEWBORN(rendered_text.find("无可遗弃，也无需调房或打标。")!=std::string::npos);
     roomcats::ui::Reset(); ImGui::DestroyContext(); ConfigureCatActions(nullptr,nullptr); ConfigureCatMoves(nullptr,nullptr);

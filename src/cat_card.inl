@@ -312,9 +312,11 @@ void DrawMutationList(const roomcats::Cat& cat) {
         DrawTierChip(trait->tier);
         ImGui::SameLine();
         ImGui::TextUnformatted(TraitName(*trait).c_str());
-        ImGui::SameLine();
         const auto* standing = StandingFor(trait->mutation_key);
-        ImGui::TextDisabled(Tx("价值 %d"), standing ? standing->raw : TraitPower(*trait));
+        if (trait->tier >= MutationTier::Useful) {   // "Worth 0" on a plain mutation says nothing.
+            ImGui::SameLine();
+            ImGui::TextDisabled(Tx("价值 %d"), standing ? standing->raw : TraitPower(*trait));
+        }
         ImGui::Indent(8);
         ImGui::PushTextWrapPos(0);
         ImGui::TextUnformatted(TraitEffect(*trait).c_str());
@@ -368,7 +370,7 @@ void DrawCatCardBody(const roomcats::Cat& cat) {
     ImGui::BeginGroup();
     DrawStatRows(cat.details, wide ? avail - figure - ImGui::GetStyle().ItemSpacing.x : avail);
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("%s", Tx("条为真实属性，竖线为遗传属性。"));
+    ImGui::TextDisabled("%s", Tx("条为真实，竖线为遗传。"));
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
     ImGui::Spacing();

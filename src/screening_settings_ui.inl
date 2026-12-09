@@ -51,7 +51,6 @@ void DrawScreeningSettings() {
     roomcats::ui::WindowPaper(false,false,roomcats::Tx("筛选设置"));
     g_rules_popup_drawn=true; g_mouse.SetPopupOpen(true); ClearTraitHover();
     ImGui::TextWrapped(roomcats::Tx("繁育比较遗传总属性，战备比较真实总属性；相同时先比优质突变数量，再看是否有职业。"));
-    ImGui::TextWrapped(roomcats::Tx("设置保存后会重新生成受影响的方案；复查并点击“确定处理”后才会执行。"));
     if(ImGui::CollapsingHeader(roomcats::Tx("术语说明"))) {
         ImGui::TextWrapped("%s",roomcats::Tx("遗传总属性是七项遗传数值的总和；真实总属性是七项当前实际数值的总和。"));
         ImGui::TextWrapped("%s",roomcats::Tx("优质突变：只增加属性的好突变，或带功能性效果的好突变。纯数值突变若有减属性，就不计为优质。大块头算优质，侏儒症只算普通好突变。"));
